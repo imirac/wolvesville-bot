@@ -308,12 +308,3 @@ def main() -> None:
     run_once(state)
     save_state(state)
     log("Kontrol tamamlandı.")
-
-
-if __name__ == "__main__":
-    main()
-            log(f"[DÖNGÜ HATASI] {e}")
-
-
-if __name__ == "__main__":
-    main()
