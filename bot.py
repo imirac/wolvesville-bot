@@ -1,7 +1,6 @@
 import json
 import os
 import random
-import time
 from datetime import datetime
 from pathlib import Path
 import requests
@@ -18,7 +17,6 @@ ADMIN_USERNAMES = [
     if u.strip()
 ]
 CLAN_CHAT_ENDPOINT = os.getenv("CLAN_CHAT_ENDPOINT", "").strip()
-POLL_SECONDS = int(os.getenv("POLL_SECONDS", "60"))
 
 STATE_FILE = Path("bot_state.json")
 
@@ -45,8 +43,6 @@ def log(msg: str) -> None:
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     line = f"[{now}] {msg}"
     print(line, flush=True)
-    with open("bot.log", "a", encoding="utf-8") as f:
-        f.write(line + "\n")
 
 
 def load_state() -> dict:
@@ -56,8 +52,8 @@ def load_state() -> dict:
         except Exception:
             pass
     return {
-        "known_members": {},           # playerId -> {"username": ..., "xp": ...}
-        "weekly_baseline_xp": {},      # playerId -> xp (haftalık başlangıç/önceki kayıt)
+        "known_members": {},
+        "weekly_baseline_xp": {},
         "last_quest_signature": None,
         "last_morning_date": None,
         "target_morning_time": None,
@@ -171,32 +167,7 @@ def calculate_weekly_gains(state: dict, members: list) -> list[dict]:
     return results
 
 
-def format_top10_xp(members: list, state: dict | None = None) -> str:
-    if state is not None:
-        ranked = calculate_weekly_gains(state, members)[:10]
-        lines = ["🏆 Haftalık En Çok XP Kasan İlk 10 Üye:"]
-        for idx, item in enumerate(ranked, start=1):
-            lines.append(
-                f"{idx}. {item['username']} — +{item['gained_xp']:,} XP".replace(",", ".")
-            )
-        return "\n".join(lines)
-
-    sorted_members = sorted(
-        members,
-        key=lambda m: m.get("xp", 0) or 0,
-        reverse=True,
-    )[:10]
-
-    lines = ["🏆 En Yüksek XP'ye Sahip İlk 10 Üye:"]
-    for idx, m in enumerate(sorted_members, start=1):
-        username = m.get("username", "Bilinmeyen")
-        xp = int(m.get("xp", 0) or 0)
-        lines.append(f"{idx}. {username} — {xp:,} XP".replace(",", "."))
-    return "\n".join(lines)
-
-
 def check_sunday_20_top_xp(state: dict, members: list, now: datetime) -> None:
-    # Haftanın günleri: Pazartesi=0 ... Cumartesi=5, Pazar=6
     if now.weekday() != 6:
         return
 
@@ -221,7 +192,6 @@ def check_sunday_20_top_xp(state: dict, members: list, now: datetime) -> None:
                 )
             send_clan_message("\n".join(top_lines))
 
-            # Yeni hafta başlangıcı için baz XP'yi güncelleyip Pazar kaydını işle
             baseline = state.setdefault("weekly_baseline_xp", {})
             for m in members:
                 pid = m.get("playerId")
@@ -318,14 +288,12 @@ def check_new_quest_stage(state: dict) -> None:
         )
 
 
-def run_once(state: dict, print_top10: bool = False) -> None:
+def run_once(state: dict) -> None:
     now = datetime.now()
     members = get_members_detailed()
     if members:
         check_new_members(state, members)
         check_sunday_20_top_xp(state, members, now)
-        if print_top10:
-            log("\n" + format_top10_xp(members, state))
 
     check_new_quest_stage(state)
     check_scheduled_greetings(state, now)
@@ -333,18 +301,17 @@ def run_once(state: dict, print_top10: bool = False) -> None:
 
 def main() -> None:
     if not API_KEY or not CLAN_ID:
-        raise RuntimeError("WOLVESVILLE_API_KEY ve WOLVESVILLE_CLAN_ID .env dosyasında tanımlı olmalı.")
+        raise RuntimeError("WOLVESVILLE_API_KEY ve WOLVESVILLE_CLAN_ID ortam değişkenlerinde tanımlı olmalı.")
 
-    log(f"Bot başlatıldı | Klan ID: {CLAN_ID} | Yöneticiler: {', '.join(ADMIN_USERNAMES)}")
+    log(f"Tek seferlik kontrol başlatıldı | Klan ID: {CLAN_ID}")
     state = load_state()
+    run_once(state)
+    save_state(state)
+    log("Kontrol tamamlandı.")
 
-    run_once(state, print_top10=True)
 
-    while True:
-        time.sleep(POLL_SECONDS)
-        try:
-            run_once(state, print_top10=False)
-        except Exception as e:
+if __name__ == "__main__":
+    main()
             log(f"[DÖNGÜ HATASI] {e}")
 
 
