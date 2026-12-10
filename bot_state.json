@@ -30,7 +30,7 @@
     },
     "3fedbac5-91cf-4615-aecf-9cb26567b775": {
       "username": "Beril35",
-      "xp": 1292
+      "xp": 1392
     },
     "40e93b2a-e602-41ba-ae8c-98059539d441": {
       "username": "Therapist",
@@ -98,7 +98,7 @@
     },
     "8b42dc1c-edae-4c6a-86c7-d2484ed82a44": {
       "username": "BuyukKartal453",
-      "xp": 0
+      "xp": 540
     },
     "908a029b-8bbb-4dcd-9fa4-303eff0c1d18": {
       "username": "Goc",
@@ -138,7 +138,7 @@
     },
     "b6560bc5-da35-4472-b773-887c25bb15c1": {
       "username": "SaliH",
-      "xp": 549
+      "xp": 1017
     },
     "b85b05fc-571f-4982-b214-1e9cb1da3e91": {
       "username": "Bizzare",
@@ -255,7 +255,7 @@
   "last_quest_signature": ":",
   "last_morning_date": null,
   "target_morning_time": "08:19",
-  "last_night_date": null,
-  "target_night_time": "23:04",
+  "last_night_date": "2026-12-10",
+  "target_night_time": null,
   "last_sunday_top_xp_date": null
 }
