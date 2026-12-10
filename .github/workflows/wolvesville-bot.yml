@@ -2,8 +2,12 @@ name: Wolvesville Clan Bot
 
 on:
   schedule:
-    - cron: "0,17,34,51 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
+
+concurrency:
+  group: wolvesville-clan-bot
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -11,40 +15,36 @@ permissions:
 jobs:
   run-bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Depoyu çek
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: true
+    timeout-minutes: 5
 
-      - name: Saat dilimini Türkiye (UTC+3) yap
-        run: sudo timedatectl set-timezone Europe/Istanbul
+    steps:
+      - name: Depoyu cek
+        uses: actions/checkout@v4
 
       - name: Python kur
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.11"
 
-      - name: Paketleri kur
-        run: pip install requests python-dotenv
+      - name: Bagimliliklari yukle
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests python-dotenv
 
-      - name: Botu çalıştır
+      - name: Botu calistir
         env:
           WOLVESVILLE_API_KEY: ${{ secrets.WOLVESVILLE_API_KEY }}
           WOLVESVILLE_CLAN_ID: ${{ secrets.WOLVESVILLE_CLAN_ID }}
           ADMIN_USERNAMES: ${{ secrets.ADMIN_USERNAMES }}
-        run: python -u bot.py
+        run: python bot.py
 
-      - name: Güncel bot_state.json dosyasını kaydet
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: bot_state.json guncelle
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add bot_state.json
-          if ! git diff --staged --quiet; then
+          if ! git diff --cached --quiet; then
             git commit -m "chore: update bot_state.json"
-            git pull --rebase --autostash origin main || true
-            git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+            git pull --rebase origin main
+            git push
           fi
