@@ -21,11 +21,13 @@ jobs:
       - name: Saat dilimini Türkiye (UTC+3) yap
         run: sudo timedatectl set-timezone Europe/Istanbul
 
-      - name: Python ve paketleri kur
+      - name: Python kur
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install requests python-dotenv
+
+      - name: Paketleri kur
+        run: pip install requests python-dotenv
 
       - name: Botu çalıştır
         env:
@@ -43,5 +45,6 @@ jobs:
           git add bot_state.json
           if ! git diff --staged --quiet; then
             git commit -m "chore: update bot_state.json"
+            git pull --rebase --autostash origin main || true
             git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
           fi
