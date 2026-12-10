@@ -6,6 +6,10 @@
     },
     "1bb757be-5b1e-4e03-9973-6d116e6ad14b": {
       "username": "Gorki",
+      "xp": 170
+    },
+    "1fea64e0-7ac0-4ab5-80a4-5ec11c14527e": {
+      "username": "MrBezzoau",
       "xp": 0
     },
     "2128ed22-f849-495e-9ee4-43b86d08ca84": {
@@ -22,11 +26,11 @@
     },
     "3eddbe1d-b442-411e-aa38-b939978aef33": {
       "username": "gulatanafal",
-      "xp": 1412
+      "xp": 3622
     },
     "3fedbac5-91cf-4615-aecf-9cb26567b775": {
       "username": "Beril35",
-      "xp": 1070
+      "xp": 1272
     },
     "40e93b2a-e602-41ba-ae8c-98059539d441": {
       "username": "Therapist",
@@ -38,11 +42,11 @@
     },
     "45b0e334-e22d-4707-baf8-90c0994a5251": {
       "username": "MIKEYKUN",
-      "xp": 20
+      "xp": 552
     },
     "49bb0821-97e3-477a-b0c5-34133b8809a5": {
       "username": "BilgeBaba",
-      "xp": 5305
+      "xp": 7049
     },
     "4a378393-e4b1-4cc1-989c-b0ab57f4a836": {
       "username": "Rodinyus",
@@ -70,7 +74,7 @@
     },
     "74563f55-0b9a-4a56-9bf6-bc45fcdb711a": {
       "username": "Mangolufusetea",
-      "xp": 2667
+      "xp": 3315
     },
     "7afe5a6c-9042-4a89-9b6d-47dbdc8e1f7e": {
       "username": "Enforcer",
@@ -114,15 +118,15 @@
     },
     "990356ce-ca23-4487-9999-0e88ecebec1b": {
       "username": "iwolffyou",
-      "xp": 1247
+      "xp": 3331
     },
     "a1319236-0186-4ba7-a22e-6e4e4204c4f6": {
       "username": "Yabgu",
-      "xp": 4855
+      "xp": 6852
     },
     "a7e7fa69-2746-4560-a74b-7e111f046f0d": {
       "username": "nikkiV",
-      "xp": 8872
+      "xp": 9932
     },
     "b2a17357-deee-4b7c-84af-091af2f1f05a": {
       "username": "Ddeonuu",
@@ -154,7 +158,7 @@
     },
     "cca3d212-420e-4bff-8839-abf0fb0ddabf": {
       "username": "AzDiva",
-      "xp": 1123
+      "xp": 1234
     },
     "d19cf37b-70e3-472a-960e-8dee0f7d21fd": {
       "username": "Admirer",
@@ -174,7 +178,7 @@
     },
     "e01d7c35-7a84-434c-b797-0956e4707cd0": {
       "username": "nerra",
-      "xp": 0
+      "xp": 265
     },
     "e04baaee-269b-4df6-afd1-6c5441115d5a": {
       "username": "YaGo1",
@@ -182,7 +186,7 @@
     },
     "f639e90a-37b9-4d76-bd39-dbefd679cfdc": {
       "username": "Diva_Kedi",
-      "xp": 2214
+      "xp": 2232
     },
     "f9894b21-fa71-4a22-bfa3-ef5b7b15953b": {
       "username": "Executive",
@@ -248,7 +252,7 @@
     "fb91f76f-52bb-43a6-8305-3c03201f5632": 491092,
     "fe02fab1-acc7-4804-9f0d-d3460de27ca5": 27739
   },
-  "last_quest_signature": null,
+  "last_quest_signature": ":",
   "last_morning_date": null,
   "target_morning_time": "08:19",
   "last_night_date": null,
