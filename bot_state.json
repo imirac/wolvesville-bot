@@ -54,7 +54,7 @@
     },
     "549a7321-9e2f-4af1-bb96-452bd26ef6e0": {
       "username": "iMirac",
-      "xp": 3131510
+      "xp": 3131550
     },
     "5a7be831-1e6c-417f-a82d-55c6697f2e3e": {
       "username": "Amnesiac",
@@ -126,7 +126,7 @@
     },
     "a7e7fa69-2746-4560-a74b-7e111f046f0d": {
       "username": "nikkiV",
-      "xp": 9932
+      "xp": 10402
     },
     "b2a17357-deee-4b7c-84af-091af2f1f05a": {
       "username": "Ddeonuu",
@@ -138,7 +138,7 @@
     },
     "b6560bc5-da35-4472-b773-887c25bb15c1": {
       "username": "SaliH",
-      "xp": 1177
+      "xp": 4145
     },
     "b85b05fc-571f-4982-b214-1e9cb1da3e91": {
       "username": "Bizzare",
@@ -256,6 +256,6 @@
   "last_morning_date": null,
   "target_morning_time": "08:19",
   "last_night_date": "2026-12-10",
-  "target_night_time": null,
+  "target_night_time": "23:49",
   "last_sunday_top_xp_date": null
 }
