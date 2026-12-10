@@ -16,8 +16,11 @@ ADMIN_USERNAMES = [
     for u in os.getenv("ADMIN_USERNAMES", "iMirac").split(",")
     if u.strip()
 ]
+# İsteğe bağlı özel endpoint varsa kullanılır; yoksa API_BASE + CLAN_CHAT_PATH kullanılır.
 CLAN_CHAT_ENDPOINT = os.getenv("CLAN_CHAT_ENDPOINT", "").strip()
+CLAN_CHAT_PATH = os.getenv("CLAN_CHAT_PATH", "/clans/{clan_id}/chat").strip()
 
+MAX_CHAT_LENGTH = 256
 STATE_FILE = Path("bot_state.json")
 
 HEADERS = {
@@ -76,18 +79,32 @@ def api_get(path: str):
 
 
 def send_clan_message(text: str) -> None:
-    log(f"[KLAN MESAJI] -> {text}")
+    clean_msg = (text or "").strip()[:MAX_CHAT_LENGTH]
+    if not clean_msg:
+        return
+
+    log(f"[KLAN MESAJI] -> {clean_msg}")
+
     if CLAN_CHAT_ENDPOINT:
-        try:
-            r = requests.post(
-                CLAN_CHAT_ENDPOINT,
-                headers=HEADERS,
-                json={"clanId": CLAN_ID, "message": text},
-                timeout=15,
-            )
-            log(f"[CHAT ENDPOINT] HTTP {r.status_code}")
-        except Exception as e:
-            log(f"[CHAT ENDPOINT HATA] {e}")
+        target_url = CLAN_CHAT_ENDPOINT.format(clan_id=CLAN_ID)
+    elif CLAN_ID and CLAN_CHAT_PATH:
+        path = CLAN_CHAT_PATH.format(clan_id=CLAN_ID)
+        if not path.startswith("/"):
+            path = f"/{path}"
+        target_url = f"{API_BASE}{path}"
+    else:
+        return
+
+    try:
+        r = requests.post(
+            target_url,
+            headers=HEADERS,
+            json={"message": clean_msg},
+            timeout=15,
+        )
+        log(f"[CLAN CHAT] HTTP {r.status_code}: {r.text[:200]}")
+    except Exception as e:
+        log(f"[CLAN CHAT HATA] {e}")
 
 
 def get_members_detailed() -> list:
@@ -95,18 +112,79 @@ def get_members_detailed() -> list:
     return data if isinstance(data, list) else []
 
 
-def get_active_quest_signature() -> tuple[str | None, str]:
+def extract_quest_contributors(quest_data: dict) -> list[tuple[str, int]]:
+    if not isinstance(quest_data, dict):
+        return []
+
+    raw_list = None
+    for key in ("participants", "contributions", "members", "contributors", "players"):
+        val = quest_data.get(key)
+        if isinstance(val, list) and val:
+            raw_list = val
+            break
+
+    if not raw_list:
+        return []
+
+    contributors: list[tuple[str, int]] = []
+    for item in raw_list:
+        if not isinstance(item, dict):
+            continue
+
+        nested_player = item.get("player") if isinstance(item.get("player"), dict) else {}
+        name = (
+            item.get("username")
+            or item.get("name")
+            or item.get("playerName")
+            or nested_player.get("username")
+            or nested_player.get("name")
+            or str(item.get("playerId") or nested_player.get("id") or "Üye")[:8]
+        )
+
+        raw_score = None
+        for score_key in ("contribution", "xp", "progress", "points", "score", "amount"):
+            if item.get(score_key) is not None:
+                raw_score = item.get(score_key)
+                break
+
+        try:
+            score_val = int(raw_score or 0)
+        except (TypeError, ValueError):
+            score_val = 0
+
+        if score_val > 0:
+            contributors.append((str(name), score_val))
+
+    contributors.sort(key=lambda x: x[1], reverse=True)
+    return contributors
+
+
+def format_quest_message(ozet: str, contributors: list[tuple[str, int]]) -> str:
+    prefix = f"⚔️ Yeni görev aşaması: {ozet}."
+    if not contributors:
+        return prefix[:MAX_CHAT_LENGTH]
+
+    top_items = [f"{uname} ({val})" for uname, val in contributors[:4]]
+    extra_count = len(contributors) - len(top_items)
+    suffix = f" +{extra_count}" if extra_count > 0 else ""
+    full = f"{prefix} Aktif ({len(contributors)}): {', '.join(top_items)}{suffix}"
+    return full[:MAX_CHAT_LENGTH]
+
+
+def get_active_quest_info() -> tuple[str | None, str, list[tuple[str, int]]]:
+    quest_data = None
     try:
         quest_data = api_get(f"/clans/{CLAN_ID}/quests/active")
     except Exception:
         try:
             q_all = api_get(f"/clans/{CLAN_ID}/quests")
-            quest_data = q_all.get("activeQuest") or q_all.get("currentQuest") or q_all
+            if isinstance(q_all, dict):
+                quest_data = q_all.get("activeQuest") or q_all.get("currentQuest") or q_all
         except Exception:
-            return None, ""
+            return None, "", []
 
     if not quest_data or not isinstance(quest_data, dict):
-        return None, ""
+        return None, "", []
 
     quest_id = (
         quest_data.get("id")
@@ -130,11 +208,12 @@ def get_active_quest_signature() -> tuple[str | None, str]:
     )
 
     if not quest_id and tier == "" and not quest_data:
-        return None, ""
+        return None, "", []
 
     signature = f"{quest_id}:{tier}"
     ozet = f"{title}" + (f" (Aşama/Tier: {tier})" if tier != "" else "")
-    return signature, ozet
+    contributors = extract_quest_contributors(quest_data)
+    return signature, ozet, contributors
 
 
 def calculate_weekly_gains(state: dict, members: list) -> list[dict]:
@@ -178,19 +257,17 @@ def check_sunday_20_top_xp(state: dict, members: list, now: datetime) -> None:
         return
 
     if current_hhmm >= "20:00":
-        ranked = calculate_weekly_gains(state, members)[:10]
+        ranked = calculate_weekly_gains(state, members)[:5]
         if ranked:
             winner = ranked[0]
-            top_lines = [
-                f"👑 Bu haftanın en çok XP kasan üyesi: **{winner['username']}** (+{winner['gained_xp']:,} XP)!".replace(",", "."),
-                "",
-                "📊 Haftalık İlk 10:",
+            lines = [f"👑 Haftanın 1.'si: {winner['username']} (+{winner['gained_xp']:,} XP)".replace(",", ".")]
+            rest = [
+                f"{idx}. {item['username']} (+{item['gained_xp']:,})".replace(",", ".")
+                for idx, item in enumerate(ranked[1:], start=2)
             ]
-            for idx, item in enumerate(ranked, start=1):
-                top_lines.append(
-                    f"{idx}. {item['username']} — +{item['gained_xp']:,} XP".replace(",", ".")
-                )
-            send_clan_message("\n".join(top_lines))
+            if rest:
+                lines.append("📊 İlk 5: " + ", ".join(rest))
+            send_clan_message(" | ".join(lines))
 
             baseline = state.setdefault("weekly_baseline_xp", {})
             for m in members:
@@ -261,7 +338,7 @@ def check_new_members(state: dict, members: list) -> None:
         if pid not in known:
             uname = info["username"]
             send_clan_message(
-                f"🎉 Hoş geldin {uname}! Precious Coffee ailesine katıldığın için mutluyuz."
+                f"🎉 Hoş geldin {uname}! Precious Coffee'ye katıldığın için mutluyuz."
             )
 
     state["known_members"] = current_map
@@ -269,7 +346,7 @@ def check_new_members(state: dict, members: list) -> None:
 
 
 def check_new_quest_stage(state: dict) -> None:
-    sig, ozet = get_active_quest_signature()
+    sig, ozet, contributors = get_active_quest_info()
     if not sig:
         return
 
@@ -277,15 +354,13 @@ def check_new_quest_stage(state: dict) -> None:
     if prev_sig is None:
         state["last_quest_signature"] = sig
         save_state(state)
-        log(f"Mevcut görev aşaması kaydedildi: {ozet}")
+        log(f"Mevcut görev aşaması kaydedildi: {ozet} | Aktif katılımcı: {len(contributors)}")
         return
 
     if sig != prev_sig:
         state["last_quest_signature"] = sig
         save_state(state)
-        send_clan_message(
-            f"⚔️ Klan görevinin yeni aşaması başladı: {ozet}! Katkılarınız için şimdiden teşekkürler."
-        )
+        send_clan_message(format_quest_message(ozet, contributors))
 
 
 def run_once(state: dict) -> None:
@@ -308,3 +383,7 @@ def main() -> None:
     run_once(state)
     save_state(state)
     log("Kontrol tamamlandı.")
+
+
+if __name__ == "__main__":
+    main()
