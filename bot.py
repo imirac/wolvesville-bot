@@ -25,7 +25,7 @@ STATE_FILE = "bot_state.json"
 MAX_CHAT_LENGTH = 256
 TZ = ZoneInfo("Europe/Istanbul")
 
-BASE_URL = "https://core.api.wolvesville.com"
+BASE_URL = "https://api.wolvesville.com"
 CLAN_CHAT_ENDPOINT_ENV = os.getenv("CLAN_CHAT_ENDPOINT", "").strip()
 CLAN_CHAT_PATH = os.getenv("CLAN_CHAT_PATH", "/clans/{clan_id}/chat").strip()
 
