@@ -223,20 +223,41 @@ def get_active_quest() -> Optional[Dict[str, Any]]:
     return None
 
 
+def extract_quest_inner(quest: Dict[str, Any]) -> Dict[str, Any]:
+    inner = quest.get("quest")
+    return inner if isinstance(inner, dict) else {}
+
+
+def extract_quest_title(quest: Dict[str, Any]) -> str:
+    inner = extract_quest_inner(quest)
+    for obj in (quest, inner):
+        for key in ("title", "name", "promoTitle", "id"):
+            val = obj.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    return "Klan Görevi"
+
+
+def extract_quest_tier(quest: Dict[str, Any]) -> str:
+    for key in ("tier", "stage", "currentStage", "level"):
+        val = quest.get(key)
+        if val is not None and str(val).strip() != "":
+            return str(val).strip()
+    return ""
+
+
 def build_quest_signature(quest: Dict[str, Any]) -> str:
-    quest_id = str(quest.get("id") or quest.get("questId") or "")
-    stage = str(
-        quest.get("stage")
-        or quest.get("currentStage")
-        or quest.get("tier")
-        or quest.get("level")
-        or ""
-    )
-    title = str(quest.get("title") or quest.get("name") or "")
-    return f"{quest_id}:{stage}:{title}"
+    inner = extract_quest_inner(quest)
+    quest_id = str(inner.get("id") or quest.get("id") or quest.get("questId") or "").strip()
+    tier = extract_quest_tier(quest)
+    title = str(inner.get("title") or inner.get("name") or quest.get("title") or quest.get("name") or "").strip()
+    return f"{quest_id}:{tier}:{title}"
 
 
 def is_quest_stage_finished(quest: Dict[str, Any]) -> bool:
+    if quest.get("tierFinished") is True:
+        return True
+
     for key in ("isCompleted", "completed", "finished", "isFinished"):
         if quest.get(key) is True:
             return True
@@ -244,6 +265,12 @@ def is_quest_stage_finished(quest: Dict[str, Any]) -> bool:
     status_val = str(quest.get("status") or quest.get("state") or "").strip().lower()
     if status_val in {"completed", "finished", "ended", "done", "claimable", "reward"}:
         return True
+
+    cur_xp = quest.get("xp")
+    target_xp = quest.get("xpForReward")
+    if isinstance(cur_xp, (int, float)) and isinstance(target_xp, (int, float)) and target_xp > 0:
+        if cur_xp >= target_xp:
+            return True
 
     progress = quest.get("progress")
     target = quest.get("target") or quest.get("goal") or quest.get("requiredPoints")
@@ -271,7 +298,7 @@ def extract_quest_contributors(quest: Dict[str, Any], members_by_id: Dict[str, D
             if name == "Üye" and pid in members_by_id:
                 name = extract_member_name(members_by_id[pid])
             pts = 0
-            for k in ("points", "score", "xp", "contribution", "progress", "amount"):
+            for k in ("xp", "points", "score", "contribution", "progress", "amount"):
                 if isinstance(item.get(k), (int, float)):
                     pts = int(item[k])
                     break
@@ -339,11 +366,10 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
             state["last_completed_quest_signature"] = sig
         return
 
-    title = str(quest.get("title") or quest.get("name") or "Klan Görevi").strip()
-    stage = str(quest.get("stage") or quest.get("currentStage") or quest.get("tier") or "").strip()
+    title = extract_quest_title(quest)
+    stage = extract_quest_tier(quest)
     stage_part = f" (Aşama {stage})" if stage else ""
 
-    # 1. Mesaj: Görev aşaması bittiğinde
     if finished_now and prev_completed != sig:
         state["last_completed_quest_signature"] = sig
         members_by_id = {extract_member_id(m): m for m in members if extract_member_id(m)}
@@ -355,7 +381,6 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
             msg_done = f"⚔️ Görev aşaması bitti! {title}{stage_part}"
         send_clan_message(msg_done)
 
-    # 2. Mesaj: Yeni görev aşaması başladığında (görev bitmiş görünmüyorsa)
     if not finished_now and prev_started != sig:
         state["last_started_quest_signature"] = sig
         state["last_quest_signature"] = sig
@@ -406,7 +431,6 @@ def check_sunday_20_top_xp(state: Dict[str, Any], members: List[Dict[str, Any]],
     if not initialized:
         return
 
-    # Pazar gunu (weekday == 6) saat 20:00 ve sonrasi
     week_key = now.strftime("%Y-W%W")
     if now.weekday() == 6 and now.hour >= 20 and state.get("last_weekly_xp_key") != week_key:
         gains: List[Tuple[str, int]] = []
