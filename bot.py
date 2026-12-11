@@ -231,7 +231,7 @@ def extract_quest_inner(quest: Dict[str, Any]) -> Dict[str, Any]:
 def extract_quest_title(quest: Dict[str, Any]) -> str:
     inner = extract_quest_inner(quest)
     for obj in (quest, inner):
-        for key in ("title", "name", "promoTitle", "id"):
+        for key in ("title", "name", "promoTitle"):
             val = obj.get(key)
             if isinstance(val, str) and val.strip():
                 return val.strip()
@@ -376,15 +376,15 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         contributors = extract_quest_contributors(quest, members_by_id)
         if contributors:
             top_preview = ", ".join(f"{name} ({pts})" for name, pts in contributors[:4])
-            msg_done = f"⚔️ Görev aşaması bitti! {title}{stage_part} | Aktif: {len(contributors)} kişi | Öne çıkanlar: {top_preview}"
+            msg_done = f"⚔️ Görev aşaması bitti!{stage_part} Aktif: {len(contributors)} kişi | Öne çıkanlar: {top_preview}"
         else:
-            msg_done = f"⚔️ Görev aşaması bitti! {title}{stage_part}"
+            msg_done = f"⚔️ Görev aşaması bitti!{stage_part}"
         send_clan_message(msg_done)
 
     if not finished_now and prev_started != sig:
         state["last_started_quest_signature"] = sig
         state["last_quest_signature"] = sig
-        msg_start = f"🚀 Yeni görev aşaması başladı: {title}{stage_part}!"
+        msg_start = f"🚀 Yeni görev aşaması başladı!{stage_part}"
         send_clan_message(msg_start)
 
 
