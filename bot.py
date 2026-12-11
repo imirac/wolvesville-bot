@@ -319,7 +319,7 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
 
     if contributors:
         top_preview = ", ".join(f"{name} ({pts})" for name, pts in contributors[:4])
-        msg = f"⚔️ Yeni görev aşaması: {title}{stage_part} | Aktif: {len(contributors)} kişi | Öne çıkanlar: {top_preview}"
+        msg = f"⚔️ Görev alaması bitti! {title}{stage_part} | Aktif: {len(contributors)} kişi | Öne çıkanlar: {top_preview}"
     else:
         msg = f"Yeni görev aşaması başladı: {title}{stage_part}!"
 
