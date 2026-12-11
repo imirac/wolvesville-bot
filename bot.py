@@ -287,7 +287,7 @@ def check_new_members(state: Dict[str, Any], members: List[Dict[str, Any]], init
     new_members = [m for m in members if extract_member_id(m) and extract_member_id(m) not in known_set]
     for m in new_members:
         name = extract_member_name(m)
-        send_clan_message(f"🎉 Hoş geldin {uname}! Precious Coffee ailesine katıldığın için mutluyuz.")
+        send_clan_message(f"🎉 Hoş geldin {name}! Precious Coffee ailesine katıldığın için mutluyuz.")
 
     state["known_members"] = list(dict.fromkeys(list(known_set) + current_ids))
 
