@@ -52,6 +52,8 @@ def load_state() -> Dict[str, Any]:
         "initialized": False,
         "known_members": [],
         "last_quest_signature": None,
+        "last_completed_quest_signature": None,
+        "last_started_quest_signature": None,
         "target_morning_time": None,
         "target_night_time": None,
         "last_morning_date": None,
@@ -234,6 +236,24 @@ def build_quest_signature(quest: Dict[str, Any]) -> str:
     return f"{quest_id}:{stage}:{title}"
 
 
+def is_quest_stage_finished(quest: Dict[str, Any]) -> bool:
+    for key in ("isCompleted", "completed", "finished", "isFinished"):
+        if quest.get(key) is True:
+            return True
+
+    status_val = str(quest.get("status") or quest.get("state") or "").strip().lower()
+    if status_val in {"completed", "finished", "ended", "done", "claimable", "reward"}:
+        return True
+
+    progress = quest.get("progress")
+    target = quest.get("target") or quest.get("goal") or quest.get("requiredPoints")
+    if isinstance(progress, (int, float)) and isinstance(target, (int, float)) and target > 0:
+        if progress >= target:
+            return True
+
+    return False
+
+
 def extract_quest_contributors(quest: Dict[str, Any], members_by_id: Dict[str, Dict[str, Any]]) -> List[Tuple[str, int]]:
     raw_list = None
     for key in ("participants", "contributors", "members", "progressList", "scores"):
@@ -295,35 +315,52 @@ def check_new_members(state: Dict[str, Any], members: List[Dict[str, Any]], init
 def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], initialized: bool) -> None:
     quest = get_active_quest()
     if not quest:
+        log("[QUEST] Aktif gorev verisi donmedi (None).")
         return
 
     sig = build_quest_signature(quest)
     if not sig.strip(":"):
+        log(f"[QUEST] Imza bos olustu. Keys={list(quest.keys())}")
         return
 
-    prev_sig = state.get("last_quest_signature")
+    finished_now = is_quest_stage_finished(quest)
+    prev_completed = state.get("last_completed_quest_signature")
+    prev_started = state.get("last_started_quest_signature") or state.get("last_quest_signature")
+
+    log(
+        f"[QUEST] init={initialized} | sig={sig} | finished={finished_now} "
+        f"| start_prev={prev_started} | comp_prev={prev_completed}"
+    )
+
     if not initialized:
+        state["last_started_quest_signature"] = sig
         state["last_quest_signature"] = sig
+        if finished_now:
+            state["last_completed_quest_signature"] = sig
         return
-
-    if sig == prev_sig:
-        return
-
-    state["last_quest_signature"] = sig
-    members_by_id = {extract_member_id(m): m for m in members if extract_member_id(m)}
-    contributors = extract_quest_contributors(quest, members_by_id)
 
     title = str(quest.get("title") or quest.get("name") or "Klan Görevi").strip()
     stage = str(quest.get("stage") or quest.get("currentStage") or quest.get("tier") or "").strip()
     stage_part = f" (Aşama {stage})" if stage else ""
 
-    if contributors:
-        top_preview = ", ".join(f"{name} ({pts})" for name, pts in contributors[:4])
-        msg = f"⚔️ Görev aşaması bitti! {title}{stage_part} | Aktif: {len(contributors)} kişi | Öne çıkanlar: {top_preview}"
-    else:
-        msg = f"Yeni görev aşaması başladı: {title}{stage_part}!"
+    # 1. Mesaj: Görev aşaması bittiğinde
+    if finished_now and prev_completed != sig:
+        state["last_completed_quest_signature"] = sig
+        members_by_id = {extract_member_id(m): m for m in members if extract_member_id(m)}
+        contributors = extract_quest_contributors(quest, members_by_id)
+        if contributors:
+            top_preview = ", ".join(f"{name} ({pts})" for name, pts in contributors[:4])
+            msg_done = f"⚔️ Görev aşaması bitti! {title}{stage_part} | Aktif: {len(contributors)} kişi | Öne çıkanlar: {top_preview}"
+        else:
+            msg_done = f"⚔️ Görev aşaması bitti! {title}{stage_part}"
+        send_clan_message(msg_done)
 
-    send_clan_message(msg)
+    # 2. Mesaj: Yeni görev aşaması başladığında
+    if prev_started != sig:
+        state["last_started_quest_signature"] = sig
+        state["last_quest_signature"] = sig
+        msg_start = f"🚀 Yeni görev aşaması başladı: {title}{stage_part}!"
+        send_clan_message(msg_start)
 
 
 def check_scheduled_greetings(state: Dict[str, Any], now: datetime.datetime) -> None:
