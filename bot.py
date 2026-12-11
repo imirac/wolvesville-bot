@@ -355,8 +355,8 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
             msg_done = f"⚔️ Görev aşaması bitti! {title}{stage_part}"
         send_clan_message(msg_done)
 
-    # 2. Mesaj: Yeni görev aşaması başladığında
-    if prev_started != sig:
+    # 2. Mesaj: Yeni görev aşaması başladığında (görev bitmiş görünmüyorsa)
+    if not finished_now and prev_started != sig:
         state["last_started_quest_signature"] = sig
         state["last_quest_signature"] = sig
         msg_start = f"🚀 Yeni görev aşaması başladı: {title}{stage_part}!"
