@@ -1,206 +1,55 @@
 {
-  "known_members": {
-    "102a0905-dd67-4e19-9185-0c3b19c42c7e": {
-      "username": "life__",
-      "xp": 26013
-    },
-    "1bb757be-5b1e-4e03-9973-6d116e6ad14b": {
-      "username": "Gorki",
-      "xp": 170
-    },
-    "1fea64e0-7ac0-4ab5-80a4-5ec11c14527e": {
-      "username": "MrBezzoau",
-      "xp": 0
-    },
-    "2128ed22-f849-495e-9ee4-43b86d08ca84": {
-      "username": "Deputy",
-      "xp": 381641
-    },
-    "261f0147-1677-4828-bf7e-e3f992b3df8b": {
-      "username": "Insurgency",
-      "xp": 334989
-    },
-    "300b1f99-775f-4683-8093-13753975fbbe": {
-      "username": "Betrayer",
-      "xp": 25691
-    },
-    "3eddbe1d-b442-411e-aa38-b939978aef33": {
-      "username": "gulatanafal",
-      "xp": 3622
-    },
-    "3fedbac5-91cf-4615-aecf-9cb26567b775": {
-      "username": "Beril35",
-      "xp": 1392
-    },
-    "40e93b2a-e602-41ba-ae8c-98059539d441": {
-      "username": "Therapist",
-      "xp": 405090
-    },
-    "44a7996c-dbe6-4dfd-8bf0-5fb968235599": {
-      "username": "Veteran",
-      "xp": 391307
-    },
-    "45b0e334-e22d-4707-baf8-90c0994a5251": {
-      "username": "MIKEYKUN",
-      "xp": 552
-    },
-    "49bb0821-97e3-477a-b0c5-34133b8809a5": {
-      "username": "BilgeBaba",
-      "xp": 7049
-    },
-    "4a378393-e4b1-4cc1-989c-b0ab57f4a836": {
-      "username": "Rodinyus",
-      "xp": 0
-    },
-    "549a7321-9e2f-4af1-bb96-452bd26ef6e0": {
-      "username": "iMirac",
-      "xp": 3131550
-    },
-    "5a7be831-1e6c-417f-a82d-55c6697f2e3e": {
-      "username": "Amnesiac",
-      "xp": 350473
-    },
-    "62e3edaa-94bf-4d3d-bc95-faa0ccfb6b20": {
-      "username": "Engineer",
-      "xp": 275866
-    },
-    "6b7748ef-87c9-4ab1-86b9-4f45bf6254da": {
-      "username": "Poisoner",
-      "xp": 383577
-    },
-    "72ec373e-bf8d-4033-9e32-b5e856b5b7c1": {
-      "username": "sinemdeniz",
-      "xp": 0
-    },
-    "74563f55-0b9a-4a56-9bf6-bc45fcdb711a": {
-      "username": "Mangolufusetea",
-      "xp": 3395
-    },
-    "7afe5a6c-9042-4a89-9b6d-47dbdc8e1f7e": {
-      "username": "Enforcer",
-      "xp": 656691
-    },
-    "81087aa6-7577-4391-81b8-e3d5c3792cca": {
-      "username": "tauriel",
-      "xp": 26563
-    },
-    "81f0fbc8-8f59-4fe4-b88f-b5b3f3188832": {
-      "username": "Herkul",
-      "xp": 391107
-    },
-    "8460285a-0878-4d7f-a8bb-208af3fab7ab": {
-      "username": "MassHysteria",
-      "xp": 387362
-    },
-    "854b5a7e-0889-4ae5-8a1f-0638aa571046": {
-      "username": "Eta",
-      "xp": 254381
-    },
-    "8b42dc1c-edae-4c6a-86c7-d2484ed82a44": {
-      "username": "BuyukKartal453",
-      "xp": 540
-    },
-    "908a029b-8bbb-4dcd-9fa4-303eff0c1d18": {
-      "username": "Goc",
-      "xp": 421010
-    },
-    "939aeee7-ce85-4978-82e6-4bc742502c98": {
-      "username": "Gladiator",
-      "xp": 423777
-    },
-    "94a9b8c9-176c-4da6-ae82-69a8a10d4899": {
-      "username": "IBlair",
-      "xp": 285773
-    },
-    "988453bd-b439-4da0-a01f-2410068f50be": {
-      "username": "Recruit",
-      "xp": 635967
-    },
-    "990356ce-ca23-4487-9999-0e88ecebec1b": {
-      "username": "iwolffyou",
-      "xp": 3481
-    },
-    "a1319236-0186-4ba7-a22e-6e4e4204c4f6": {
-      "username": "Yabgu",
-      "xp": 6852
-    },
-    "a7e7fa69-2746-4560-a74b-7e111f046f0d": {
-      "username": "nikkiV",
-      "xp": 10402
-    },
-    "b2a17357-deee-4b7c-84af-091af2f1f05a": {
-      "username": "Ddeonuu",
-      "xp": 0
-    },
-    "b5a8dce7-e261-462b-a830-3b6051e7ed50": {
-      "username": "mikas4ckerman",
-      "xp": 0
-    },
-    "b6560bc5-da35-4472-b773-887c25bb15c1": {
-      "username": "SaliH",
-      "xp": 4145
-    },
-    "b85b05fc-571f-4982-b214-1e9cb1da3e91": {
-      "username": "Bizzare",
-      "xp": 25256
-    },
-    "bdcd0066-6b4c-4066-98ba-634ecec67a2f": {
-      "username": "Fugitive",
-      "xp": 432506
-    },
-    "bef6ffcd-705f-497b-94e0-f09d5eb0af93": {
-      "username": "Naip",
-      "xp": 27172
-    },
-    "cb093e88-8cf3-48e8-bbff-32d12652763e": {
-      "username": "Archmage",
-      "xp": 62784
-    },
-    "cca3d212-420e-4bff-8839-abf0fb0ddabf": {
-      "username": "AzDiva",
-      "xp": 1234
-    },
-    "d19cf37b-70e3-472a-960e-8dee0f7d21fd": {
-      "username": "Admirer",
-      "xp": 400283
-    },
-    "da98d8bc-8c8e-4eb6-b316-292e12dcfada": {
-      "username": "Outlaw",
-      "xp": 426372
-    },
-    "dabbbfcf-f01d-4b28-aa1d-80625a75aaa9": {
-      "username": "Mafioso",
-      "xp": 668219
-    },
-    "dfe602ad-4495-473d-a076-6ea9e1509989": {
-      "username": "Hunter",
-      "xp": 332186
-    },
-    "e01d7c35-7a84-434c-b797-0956e4707cd0": {
-      "username": "nerra",
-      "xp": 265
-    },
-    "e04baaee-269b-4df6-afd1-6c5441115d5a": {
-      "username": "YaGo1",
-      "xp": 386602
-    },
-    "f639e90a-37b9-4d76-bd39-dbefd679cfdc": {
-      "username": "Diva_Kedi",
-      "xp": 2232
-    },
-    "f9894b21-fa71-4a22-bfa3-ef5b7b15953b": {
-      "username": "Executive",
-      "xp": 630619
-    },
-    "fb91f76f-52bb-43a6-8305-3c03201f5632": {
-      "username": "Cultist",
-      "xp": 491092
-    },
-    "fe02fab1-acc7-4804-9f0d-d3460de27ca5": {
-      "username": "Execution",
-      "xp": 27739
-    }
-  },
+  "known_members": [
+    "102a0905-dd67-4e19-9185-0c3b19c42c7e",
+    "1bb757be-5b1e-4e03-9973-6d116e6ad14b",
+    "1fea64e0-7ac0-4ab5-80a4-5ec11c14527e",
+    "2128ed22-f849-495e-9ee4-43b86d08ca84",
+    "261f0147-1677-4828-bf7e-e3f992b3df8b",
+    "3eddbe1d-b442-411e-aa38-b939978aef33",
+    "3fedbac5-91cf-4615-aecf-9cb26567b775",
+    "40e93b2a-e602-41ba-ae8c-98059539d441",
+    "44a7996c-dbe6-4dfd-8bf0-5fb968235599",
+    "45b0e334-e22d-4707-baf8-90c0994a5251",
+    "49bb0821-97e3-477a-b0c5-34133b8809a5",
+    "4a378393-e4b1-4cc1-989c-b0ab57f4a836",
+    "549a7321-9e2f-4af1-bb96-452bd26ef6e0",
+    "5a7be831-1e6c-417f-a82d-55c6697f2e3e",
+    "62e3edaa-94bf-4d3d-bc95-faa0ccfb6b20",
+    "6b7748ef-87c9-4ab1-86b9-4f45bf6254da",
+    "72ec373e-bf8d-4033-9e32-b5e856b5b7c1",
+    "74563f55-0b9a-4a56-9bf6-bc45fcdb711a",
+    "7afe5a6c-9042-4a89-9b6d-47dbdc8e1f7e",
+    "81087aa6-7577-4391-81b8-e3d5c3792cca",
+    "81f0fbc8-8f59-4fe4-b88f-b5b3f3188832",
+    "8460285a-0878-4d7f-a8bb-208af3fab7ab",
+    "854b5a7e-0889-4ae5-8a1f-0638aa571046",
+    "8b42dc1c-edae-4c6a-86c7-d2484ed82a44",
+    "908a029b-8bbb-4dcd-9fa4-303eff0c1d18",
+    "939aeee7-ce85-4978-82e6-4bc742502c98",
+    "94a9b8c9-176c-4da6-ae82-69a8a10d4899",
+    "988453bd-b439-4da0-a01f-2410068f50be",
+    "990356ce-ca23-4487-9999-0e88ecebec1b",
+    "a1319236-0186-4ba7-a22e-6e4e4204c4f6",
+    "a7e7fa69-2746-4560-a74b-7e111f046f0d",
+    "b2a17357-deee-4b7c-84af-091af2f1f05a",
+    "b5a8dce7-e261-462b-a830-3b6051e7ed50",
+    "b6560bc5-da35-4472-b773-887c25bb15c1",
+    "b85b05fc-571f-4982-b214-1e9cb1da3e91",
+    "bdcd0066-6b4c-4066-98ba-634ecec67a2f",
+    "bef6ffcd-705f-497b-94e0-f09d5eb0af93",
+    "cb093e88-8cf3-48e8-bbff-32d12652763e",
+    "cca3d212-420e-4bff-8839-abf0fb0ddabf",
+    "d19cf37b-70e3-472a-960e-8dee0f7d21fd",
+    "da98d8bc-8c8e-4eb6-b316-292e12dcfada",
+    "dabbbfcf-f01d-4b28-aa1d-80625a75aaa9",
+    "dfe602ad-4495-473d-a076-6ea9e1509989",
+    "e01d7c35-7a84-434c-b797-0956e4707cd0",
+    "e04baaee-269b-4df6-afd1-6c5441115d5a",
+    "f639e90a-37b9-4d76-bd39-dbefd679cfdc",
+    "f9894b21-fa71-4a22-bfa3-ef5b7b15953b",
+    "fb91f76f-52bb-43a6-8305-3c03201f5632",
+    "fe02fab1-acc7-4804-9f0d-d3460de27ca5"
+  ],
   "weekly_baseline_xp": {
     "102a0905-dd67-4e19-9185-0c3b19c42c7e": 26013,
     "1bb757be-5b1e-4e03-9973-6d116e6ad14b": 0,
@@ -254,8 +103,11 @@
   },
   "last_quest_signature": ":",
   "last_morning_date": null,
-  "target_morning_time": "08:19",
+  "target_morning_time": "08:31",
   "last_night_date": "2026-12-10",
-  "target_night_time": "23:49",
-  "last_sunday_top_xp_date": null
+  "target_night_time": "23:19",
+  "last_sunday_top_xp_date": null,
+  "initialized": true,
+  "last_weekly_xp_key": null,
+  "target_date": "2026-12-11"
 }
