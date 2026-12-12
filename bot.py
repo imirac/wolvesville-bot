@@ -3,6 +3,7 @@ import json
 import os
 import random
 import re
+import sys
 import time
 from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
@@ -625,4 +626,11 @@ def run_once() -> None:
 
 
 if __name__ == "__main__":
-    run_once()
+    if len(sys.argv) > 1 and sys.argv[1] == "--say":
+        custom_msg = " ".join(sys.argv[2:]).strip()
+        if custom_msg:
+            send_clan_message(custom_msg)
+        else:
+            log('Kullanim: python bot.py --say "Mesaj metni"')
+    else:
+        run_once()
