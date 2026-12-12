@@ -54,6 +54,7 @@ def load_state() -> Dict[str, Any]:
         "last_quest_signature": None,
         "last_completed_quest_signature": None,
         "last_started_quest_signature": None,
+        "last_finished_quest_id": None,
         "target_morning_time": None,
         "target_night_time": None,
         "last_morning_date": None,
@@ -123,12 +124,21 @@ def api_get(path: str) -> Any:
     return None
 
 
-def send_clan_message(message: str) -> bool:
-    clean_msg = re.sub(r"\s+", " ", (message or "")).strip()
+def format_chat_message(message: str) -> str:
+    raw = (message or "").replace("\r\n", "\n").replace("\r", "\n")
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in raw.split("\n")]
+    clean_msg = "\n".join(line for line in lines if line).strip()
     if not clean_msg:
-        return False
+        return ""
     if len(clean_msg) > MAX_CHAT_LENGTH:
         clean_msg = clean_msg[: MAX_CHAT_LENGTH - 1].rstrip() + "…"
+    return clean_msg
+
+
+def send_clan_message(message: str) -> bool:
+    clean_msg = format_chat_message(message)
+    if not clean_msg:
+        return False
 
     log(f"[KLAN MESAJI] Uzunluk={len(clean_msg)}")
 
@@ -228,6 +238,16 @@ def extract_quest_inner(quest: Dict[str, Any]) -> Dict[str, Any]:
     return inner if isinstance(inner, dict) else {}
 
 
+def extract_quest_id(quest: Dict[str, Any]) -> str:
+    inner = extract_quest_inner(quest)
+    for obj in (inner, quest):
+        for key in ("id", "questId"):
+            val = obj.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    return ""
+
+
 def extract_quest_title(quest: Dict[str, Any]) -> str:
     inner = extract_quest_inner(quest)
     for obj in (quest, inner):
@@ -239,18 +259,35 @@ def extract_quest_title(quest: Dict[str, Any]) -> str:
 
 
 def extract_quest_tier(quest: Dict[str, Any]) -> str:
-    for key in ("tier", "stage", "currentStage", "level"):
-        val = quest.get(key)
-        if val is not None and str(val).strip() != "":
-            return str(val).strip()
+    inner = extract_quest_inner(quest)
+    for obj in (quest, inner):
+        for key in ("tier", "stage", "currentStage", "level"):
+            val = obj.get(key)
+            if val is not None and str(val).strip() != "":
+                try:
+                    return str(int(val) + 1)
+                except (TypeError, ValueError):
+                    return str(val).strip()
     return ""
 
 
-def build_quest_signature(quest: Dict[str, Any]) -> str:
+def extract_total_quest_tiers(quest: Dict[str, Any]) -> Optional[int]:
     inner = extract_quest_inner(quest)
-    quest_id = str(inner.get("id") or quest.get("id") or quest.get("questId") or "").strip()
+    for obj in (quest, inner):
+        for key in ("totalTiers", "maxTier", "tierCount", "totalStages", "maxStage", "stageCount"):
+            val = obj.get(key)
+            if isinstance(val, (int, float)) and not isinstance(val, bool) and int(val) > 0:
+                return int(val)
+        tiers_list = obj.get("tiers") or obj.get("stages")
+        if isinstance(tiers_list, list) and len(tiers_list) > 0:
+            return len(tiers_list)
+    return None
+
+
+def build_quest_signature(quest: Dict[str, Any]) -> str:
+    quest_id = extract_quest_id(quest)
     tier = extract_quest_tier(quest)
-    title = str(inner.get("title") or inner.get("name") or quest.get("title") or quest.get("name") or "").strip()
+    title = extract_quest_title(quest)
     return f"{quest_id}:{tier}:{title}"
 
 
@@ -276,6 +313,24 @@ def is_quest_stage_finished(quest: Dict[str, Any]) -> bool:
     target = quest.get("target") or quest.get("goal") or quest.get("requiredPoints")
     if isinstance(progress, (int, float)) and isinstance(target, (int, float)) and target > 0:
         if progress >= target:
+            return True
+
+    return False
+
+
+def is_entire_quest_finished(quest: Dict[str, Any]) -> bool:
+    for key in ("questFinished", "allTiersFinished", "isQuestCompleted", "questCompleted", "allCompleted"):
+        if quest.get(key) is True:
+            return True
+
+    status_val = str(quest.get("status") or quest.get("state") or "").strip().lower()
+    if status_val in {"quest_completed", "all_completed", "finished_all"}:
+        return True
+
+    total_tiers = extract_total_quest_tiers(quest)
+    tier_str = extract_quest_tier(quest)
+    if total_tiers is not None and tier_str.isdigit() and is_quest_stage_finished(quest):
+        if int(tier_str) >= total_tiers:
             return True
 
     return False
@@ -307,6 +362,23 @@ def extract_quest_contributors(quest: Dict[str, Any], members_by_id: Dict[str, D
 
     results.sort(key=lambda x: x[1], reverse=True)
     return results
+
+
+def build_top5_lines(quest: Dict[str, Any], members: List[Dict[str, Any]]) -> List[str]:
+    members_by_id = {extract_member_id(m): m for m in members if extract_member_id(m)}
+    contributors = extract_quest_contributors(quest, members_by_id)
+
+    ranked: List[Tuple[str, int]] = contributors[:5]
+    if not ranked and members:
+        member_xp_list = [
+            (extract_member_name(m), extract_member_xp(m))
+            for m in members
+            if extract_member_xp(m) > 0
+        ]
+        member_xp_list.sort(key=lambda x: x[1], reverse=True)
+        ranked = member_xp_list[:5]
+
+    return [f"{idx}. {name} ({pts} XP)" for idx, (name, pts) in enumerate(ranked, start=1)]
 
 
 def ensure_daily_targets(state: Dict[str, Any], now: datetime.datetime) -> None:
@@ -350,12 +422,15 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         log(f"[QUEST] Imza bos olustu. Keys={list(quest.keys())}")
         return
 
+    quest_id = extract_quest_id(quest) or sig
     finished_now = is_quest_stage_finished(quest)
+    all_finished_now = is_entire_quest_finished(quest)
     prev_completed = state.get("last_completed_quest_signature")
     prev_started = state.get("last_started_quest_signature") or state.get("last_quest_signature")
+    prev_finished_quest = state.get("last_finished_quest_id")
 
     log(
-        f"[QUEST] init={initialized} | sig={sig} | finished={finished_now} "
+        f"[QUEST] init={initialized} | sig={sig} | finished={finished_now} | all_finished={all_finished_now} "
         f"| start_prev={prev_started} | comp_prev={prev_completed}"
     )
 
@@ -364,11 +439,23 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         state["last_quest_signature"] = sig
         if finished_now:
             state["last_completed_quest_signature"] = sig
+        if all_finished_now:
+            state["last_finished_quest_id"] = quest_id
         return
 
-    title = extract_quest_title(quest)
     stage = extract_quest_tier(quest)
     stage_part = f" (Aşama {stage})" if stage else ""
+
+    if all_finished_now and prev_finished_quest != quest_id:
+        state["last_finished_quest_id"] = quest_id
+        state["last_completed_quest_signature"] = sig
+        top5_lines = build_top5_lines(quest, members)
+        if top5_lines:
+            msg_all_done = "🏆 Klan görevi bitti emeği geçen herkese teşekkür ederiz! En çok XP kasan ilk 5:\n" + "\n".join(top5_lines)
+        else:
+            msg_all_done = "🏆 Klan görevi bitti! Emeği geçen herkese teşekkürler."
+        send_clan_message(msg_all_done)
+        return
 
     if finished_now and prev_completed != sig:
         state["last_completed_quest_signature"] = sig
