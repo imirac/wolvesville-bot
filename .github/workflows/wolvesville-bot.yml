@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
+    inputs:
+      say:
+        description: "Klan sohbetine anlik gonderilecek mesaj (bos birakilirsa normal kontrol calisir)"
+        required: false
+        type: string
 
 concurrency:
   group: wolvesville-clan-bot
@@ -36,7 +41,13 @@ jobs:
           WOLVESVILLE_API_KEY: ${{ secrets.WOLVESVILLE_API_KEY }}
           WOLVESVILLE_CLAN_ID: ${{ secrets.WOLVESVILLE_CLAN_ID }}
           ADMIN_USERNAMES: ${{ secrets.ADMIN_USERNAMES }}
-        run: python bot.py
+          SAY_MESSAGE: ${{ inputs.say }}
+        run: |
+          if [ -n "$SAY_MESSAGE" ]; then
+            python bot.py --say "$SAY_MESSAGE"
+          else
+            python bot.py
+          fi
 
       - name: bot_state.json guncelle
         run: |
