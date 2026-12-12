@@ -451,9 +451,9 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         state["last_completed_quest_signature"] = sig
         top5_lines = build_top5_lines(quest, members)
         if top5_lines:
-            msg_all_done = "🏆 Klan görevi bitti emeği geçen herkese teşekkür ederiz! En çok XP kasan ilk 5:\n" + "\n".join(top5_lines)
+            msg_all_done = "🏆 Klan görevi tamamen bitti! En çok XP kasan ilk 5:\n" + "\n".join(top5_lines)
         else:
-            msg_all_done = "🏆 Klan görevi bitti! Emeği geçen herkese teşekkürler."
+            msg_all_done = "🏆 Klan görevi tamamen bitti! Emeği geçen herkese teşekkürler."
         send_clan_message(msg_all_done)
         return
 
@@ -462,8 +462,14 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         members_by_id = {extract_member_id(m): m for m in members if extract_member_id(m)}
         contributors = extract_quest_contributors(quest, members_by_id)
         if contributors:
-            top_preview = ", ".join(f"{name} ({pts})" for name, pts in contributors[:4])
-            msg_done = f"⚔️ Görev aşaması bitti!{stage_part} Aktif: {len(contributors)} kişi | Öne çıkanlar: {top_preview}"
+            top5_stage_lines = [
+                f"{idx}. {name} ({pts})"
+                for idx, (name, pts) in enumerate(contributors[:5], start=1)
+            ]
+            msg_done = (
+                f"⚔️ Görev aşaması bitti!{stage_part} Aktif: {len(contributors)} kişi\n"
+                + "\n".join(top5_stage_lines)
+            )
         else:
             msg_done = f"⚔️ Görev aşaması bitti!{stage_part}"
         send_clan_message(msg_done)
