@@ -142,7 +142,7 @@ def api_get(path: str) -> Any:
 
 
 def format_chat_message(message: str) -> str:
-    raw = (message or "").replace("\r\n", "\n").replace("\r", "\n")
+    raw = (message or "").replace("\\n", "\n").replace("\r\n", "\n").replace("\r", "\n")
     lines = [re.sub(r"[ \t]+", " ", line).strip() for line in raw.split("\n")]
     clean_msg = "\n".join(line for line in lines if line).strip()
     if not clean_msg:
