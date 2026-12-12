@@ -493,6 +493,11 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
     prev_started = state.get("last_started_quest_signature") or state.get("last_quest_signature")
     prev_finished_quest = state.get("last_finished_quest_id")
 
+    stage_baselines = state.setdefault("stage_baseline_xp", {})
+    if not isinstance(stage_baselines, dict):
+        stage_baselines = {}
+        state["stage_baseline_xp"] = stage_baselines
+
     log(
         f"[QUEST] init={initialized} | sig={sig} | finished={finished_now} | all_finished={all_finished_now} "
         f"| start_prev={prev_started} | comp_prev={prev_completed}"
@@ -511,6 +516,14 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
     stage = extract_quest_tier(quest)
     stage_part = f" (Aşama {stage})" if stage else ""
 
+    # Eğer oyun yeni aşamaya geçtiyse (örn: 2) ama aşama bitiş durumu hâlâ True ise, biten aşama bir öncekidir (1).
+    if finished_now and prev_started and prev_started != sig and stage.isdigit() and int(stage) > 1:
+        finished_stage = str(int(stage) - 1)
+    else:
+        finished_stage = stage
+    finished_stage_part = f" (Aşama {finished_stage})" if finished_stage else ""
+
+    # Yeni bir aşama aktif olarak başladıysa (bitmiş durumda değilse)
     if not finished_now and prev_started != sig:
         state["last_started_quest_signature"] = sig
         state["last_quest_signature"] = sig
@@ -518,27 +531,39 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         msg_start = f"🚀 Yeni görev aşaması başladı!{stage_part}"
         send_clan_message(msg_start)
 
+    # Tüm görev tamamen bittiyse
     if all_finished_now and prev_finished_quest != quest_id:
         state["last_finished_quest_id"] = quest_id
         state["last_completed_quest_signature"] = sig
         top5_lines = build_top5_lines(quest, members)
         if top5_lines:
-            msg_all_done = "🏆 Klan görevi tamamen bitti! En çok XP kasan ilk 5:\n" + "\n".join(top5_lines)
+            msg_all_done = "🏆 Klan görevi bitti ve emeği geçen herkese teşekkür ederiz! En çok XP kasan ilk 5:\n" + "\n".join(top5_lines)
         else:
-            msg_all_done = "🏆 Klan görevi tamamen bitti! Emeği geçen herkese teşekkürler."
+            msg_all_done = "🏆 Klan görevi bitti! Emeği geçen herkese teşekkürler!"
         send_clan_message(msg_all_done)
         return
 
+    # Tek bir aşama bittiyse
     if finished_now and prev_completed != sig:
+        # Biten aşamanın XP farkını bulmak için önceki aşama imzasının baseline'ını kullan
+        baseline_sig = prev_started if (prev_started and prev_started in stage_baselines) else sig
+        stage_top5_lines = extract_stage_top5_lines(state, quest, baseline_sig, members)
+
         state["last_completed_quest_signature"] = sig
-        stage_top5_lines = extract_stage_top5_lines(state, quest, sig, members)
+        state["last_started_quest_signature"] = sig
+        state["last_quest_signature"] = sig
+
+        # Bir sonraki aşama için başlangıç XP kaydını şimdiden oluştur
+        if sig not in stage_baselines:
+            snapshot_stage_baseline(state, quest, sig, members)
+
         if stage_top5_lines:
             msg_done = (
-                f"⚔️ Görev aşaması bitti!{stage_part} Bu aşamada en çok XP kasan ilk 5:\n"
+                f"⚔️ Görev aşaması bitti!{finished_stage_part} Bu aşamada en çok XP kasan ilk 5:\n"
                 + "\n".join(stage_top5_lines)
             )
         else:
-            msg_done = f"⚔️ Görev aşaması bitti!{stage_part}"
+            msg_done = f"⚔️ Görev aşaması bitti!{finished_stage_part}"
         send_clan_message(msg_done)
 
 
