@@ -5,8 +5,12 @@ on:
     - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
+      announcement:
+        description: "Klan duyurularina (/announcements) gonderilecek duyuru (alt alta satir icin \\n yazabilirsin)"
+        required: false
+        type: string
       say:
-        description: "Klan sohbetine anlik gonderilecek mesaj (alt alta satir icin \\n yazabilirsin)"
+        description: "Klan sohbetine (/chat) gonderilecek normal mesaj (alt alta satir icin \\n yazabilirsin)"
         required: false
         type: string
 
@@ -43,17 +47,13 @@ jobs:
           ADMIN_USERNAMES: ${{ secrets.ADMIN_USERNAMES }}
           CLAN_CHAT_ENDPOINT: ${{ secrets.CLAN_CHAT_ENDPOINT }}
           CLAN_CHAT_PATH: ${{ secrets.CLAN_CHAT_PATH }}
-          SAY_MESSAGE: ${{ inputs.say }}
-          ANNOUNCEMENT_MESSAGE: ${{ inputs.say }}
-        run: |
-          if [ -n "$SAY_MESSAGE" ]; then
-            python bot.py --say "$SAY_MESSAGE"
-          else
-            python bot.py
-          fi
+          CLAN_ANNOUNCEMENTS_PATH: ${{ secrets.CLAN_ANNOUNCEMENTS_PATH }}
+          ANNOUNCEMENT_MESSAGE: ${{ github.event.inputs.announcement }}
+          SAY_MESSAGE: ${{ github.event.inputs.say }}
+        run: python bot.py
 
       - name: bot_state.json guncelle
-        if: ${{ inputs.say == '' }}
+        if: ${{ github.event.inputs.announcement == '' && github.event.inputs.say == '' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
