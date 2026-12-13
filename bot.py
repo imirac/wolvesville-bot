@@ -24,11 +24,13 @@ ADMIN_USERNAMES = {
 
 STATE_FILE = "bot_state.json"
 MAX_CHAT_LENGTH = 256
+MAX_ANNOUNCEMENT_LENGTH = 1000
 TZ = ZoneInfo("Europe/Istanbul")
 
 BASE_URL = "https://api.wolvesville.com"
 CLAN_CHAT_ENDPOINT_ENV = os.getenv("CLAN_CHAT_ENDPOINT", "").strip()
 CLAN_CHAT_PATH = os.getenv("CLAN_CHAT_PATH", "/clans/{clan_id}/chat").strip()
+CLAN_ANNOUNCEMENTS_PATH = os.getenv("CLAN_ANNOUNCEMENTS_PATH", "/clans/{clan_id}/announcements").strip()
 
 GUNAYDIN_MESAJLARI = [
     "Günaydın Precious Coffee! Kahveler hazırsa yeni güne güzel oyunlarla başlayalım.",
@@ -141,15 +143,19 @@ def api_get(path: str) -> Any:
     return None
 
 
-def format_chat_message(message: str) -> str:
+def format_multiline_text(message: str, max_len: int) -> str:
     raw = (message or "").replace("\\n", "\n").replace("\r\n", "\n").replace("\r", "\n")
     lines = [re.sub(r"[ \t]+", " ", line).strip() for line in raw.split("\n")]
     clean_msg = "\n".join(line for line in lines if line).strip()
     if not clean_msg:
         return ""
-    if len(clean_msg) > MAX_CHAT_LENGTH:
-        clean_msg = clean_msg[: MAX_CHAT_LENGTH - 1].rstrip() + "…"
+    if len(clean_msg) > max_len:
+        clean_msg = clean_msg[: max_len - 1].rstrip() + "…"
     return clean_msg
+
+
+def format_chat_message(message: str) -> str:
+    return format_multiline_text(message, MAX_CHAT_LENGTH)
 
 
 def send_clan_message(message: str) -> bool:
@@ -182,6 +188,39 @@ def send_clan_message(message: str) -> bool:
                 return False
         except Exception as exc:
             log(f"[CLAN CHAT] Hata: {type(exc).__name__}")
+            if attempt == 2:
+                return False
+        time.sleep(1.5 * (attempt + 1))
+    return False
+
+
+def send_clan_announcement(message: str) -> bool:
+    clean_msg = format_multiline_text(message, MAX_ANNOUNCEMENT_LENGTH)
+    if not clean_msg:
+        return False
+
+    log(f"[KLAN DUYURU] Uzunluk={len(clean_msg)}")
+
+    formatted_path = CLAN_ANNOUNCEMENTS_PATH.replace("{clan_id}", CLAN_ID)
+    if not formatted_path.startswith("/"):
+        formatted_path = "/" + formatted_path
+    url = f"{BASE_URL}{formatted_path}"
+
+    payload = {"message": clean_msg}
+    for attempt in range(3):
+        try:
+            resp = requests.post(url, headers=api_headers(), json=payload, timeout=20)
+            log(f"[CLAN ANNOUNCEMENT] HTTP {resp.status_code}")
+            if resp.status_code == 429:
+                retry_after = float(resp.headers.get("Retry-After", "2"))
+                time.sleep(min(max(retry_after, 1.0), 10.0))
+                continue
+            if 200 <= resp.status_code < 300:
+                return True
+            if attempt == 2:
+                return False
+        except Exception as exc:
+            log(f"[CLAN ANNOUNCEMENT] Hata: {type(exc).__name__}")
             if attempt == 2:
                 return False
         time.sleep(1.5 * (attempt + 1))
@@ -689,8 +728,19 @@ def run_once() -> None:
 
 if __name__ == "__main__":
     env_announcement = os.getenv("ANNOUNCEMENT_MESSAGE", "").strip()
-    if env_announcement:
-        send_clan_message(env_announcement)
+    env_say = os.getenv("SAY_MESSAGE", "").strip()
+
+    if env_announcement or env_say:
+        if env_announcement:
+            send_clan_announcement(env_announcement)
+        if env_say:
+            send_clan_message(env_say)
+    elif len(sys.argv) > 1 and sys.argv[1] == "--announce":
+        custom_ann = " ".join(sys.argv[2:]).strip()
+        if custom_ann:
+            send_clan_announcement(custom_ann)
+        else:
+            log('Kullanim: python bot.py --announce "Duyuru metni"')
     elif len(sys.argv) > 1 and sys.argv[1] == "--say":
         custom_msg = " ".join(sys.argv[2:]).strip()
         if custom_msg:
