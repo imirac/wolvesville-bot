@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       say:
-        description: "Klan sohbetine anlik gonderilecek mesaj (bos birakilirsa normal kontrol calisir)"
+        description: "Klan sohbetine anlik gonderilecek mesaj (alt alta satir icin \\n yazabilirsin)"
         required: false
         type: string
 
@@ -41,7 +41,10 @@ jobs:
           WOLVESVILLE_API_KEY: ${{ secrets.WOLVESVILLE_API_KEY }}
           WOLVESVILLE_CLAN_ID: ${{ secrets.WOLVESVILLE_CLAN_ID }}
           ADMIN_USERNAMES: ${{ secrets.ADMIN_USERNAMES }}
+          CLAN_CHAT_ENDPOINT: ${{ secrets.CLAN_CHAT_ENDPOINT }}
+          CLAN_CHAT_PATH: ${{ secrets.CLAN_CHAT_PATH }}
           SAY_MESSAGE: ${{ inputs.say }}
+          ANNOUNCEMENT_MESSAGE: ${{ inputs.say }}
         run: |
           if [ -n "$SAY_MESSAGE" ]; then
             python bot.py --say "$SAY_MESSAGE"
@@ -50,6 +53,7 @@ jobs:
           fi
 
       - name: bot_state.json guncelle
+        if: ${{ inputs.say == '' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
