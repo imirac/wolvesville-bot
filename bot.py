@@ -48,6 +48,18 @@ def log(msg: str) -> None:
     print(f"[{now_str}] {msg}", flush=True)
 
 
+def _clean_xp_map(raw_map: Any) -> Dict[str, int]:
+    cleaned: Dict[str, int] = {}
+    if isinstance(raw_map, dict):
+        for pid, xp_val in raw_map.items():
+            if isinstance(pid, str) and pid.strip():
+                try:
+                    cleaned[pid.strip()] = int(xp_val)
+                except (TypeError, ValueError):
+                    continue
+    return cleaned
+
+
 def load_state() -> Dict[str, Any]:
     default_state: Dict[str, Any] = {
         "initialized": False,
@@ -63,6 +75,8 @@ def load_state() -> Dict[str, Any]:
         "last_night_date": None,
         "last_weekly_xp_key": None,
         "weekly_baseline_xp": {},
+        "last_monthly_xp_key": None,
+        "monthly_baseline_xp": {},
     }
     if not os.path.exists(STATE_FILE):
         return default_state
@@ -85,29 +99,15 @@ def save_state(state: Dict[str, Any]) -> None:
             clean_members.append(m.strip())
     state["known_members"] = list(dict.fromkeys(clean_members))
 
-    clean_baseline: Dict[str, int] = {}
-    raw_baseline = state.get("weekly_baseline_xp", {})
-    if isinstance(raw_baseline, dict):
-        for pid, xp_val in raw_baseline.items():
-            if isinstance(pid, str) and pid.strip():
-                try:
-                    clean_baseline[pid.strip()] = int(xp_val)
-                except (TypeError, ValueError):
-                    continue
-    state["weekly_baseline_xp"] = clean_baseline
+    state["weekly_baseline_xp"] = _clean_xp_map(state.get("weekly_baseline_xp", {}))
+    state["monthly_baseline_xp"] = _clean_xp_map(state.get("monthly_baseline_xp", {}))
 
     clean_stage_baseline: Dict[str, Dict[str, int]] = {}
     raw_stage_baseline = state.get("stage_baseline_xp", {})
     if isinstance(raw_stage_baseline, dict):
         for sig_key, player_map in raw_stage_baseline.items():
             if isinstance(sig_key, str) and sig_key.strip() and isinstance(player_map, dict):
-                parsed_map: Dict[str, int] = {}
-                for pid, pts_val in player_map.items():
-                    if isinstance(pid, str) and pid.strip():
-                        try:
-                            parsed_map[pid.strip()] = int(pts_val)
-                        except (TypeError, ValueError):
-                            continue
+                parsed_map = _clean_xp_map(player_map)
                 clean_stage_baseline[sig_key.strip()] = parsed_map
     state["stage_baseline_xp"] = clean_stage_baseline
 
@@ -470,7 +470,7 @@ def check_new_members(state: Dict[str, Any], members: List[Dict[str, Any]], init
     new_members = [m for m in members if extract_member_id(m) and extract_member_id(m) not in known_set]
     for m in new_members:
         name = extract_member_name(m)
-        send_clan_message(f"🎉 Hoş geldin {name}! Precious Coffee ailesine katıldığın için mutluyuz.")
+        send_clan_message(f"🎉 Hoş geldin {name}! Precious Coffee'ye katıldığın için mutluyuz.")
 
     state["known_members"] = list(dict.fromkeys(list(known_set) + current_ids))
 
@@ -625,6 +625,45 @@ def check_sunday_20_top_xp(state: Dict[str, Any], members: List[Dict[str, Any]],
                 state["weekly_baseline_xp"] = current_xp_map
 
 
+def check_monthly_30_20_top_xp(state: Dict[str, Any], members: List[Dict[str, Any]], now: datetime.datetime, initialized: bool) -> None:
+    current_xp_map: Dict[str, int] = {}
+    name_map: Dict[str, str] = {}
+    for m in members:
+        pid = extract_member_id(m)
+        if pid:
+            current_xp_map[pid] = extract_member_xp(m)
+            name_map[pid] = extract_member_name(m)
+
+    baseline = state.get("monthly_baseline_xp")
+    if not isinstance(baseline, dict) or not baseline:
+        state["monthly_baseline_xp"] = current_xp_map
+        return
+
+    if not initialized:
+        return
+
+    is_last_day_of_month = (now + datetime.timedelta(days=1)).day == 1
+    month_key = now.strftime("%Y-%m")
+    if is_last_day_of_month and now.hour >= 20 and state.get("last_monthly_xp_key") != month_key:
+        gains: List[Tuple[str, int]] = []
+        for pid, cur_xp in current_xp_map.items():
+            base_xp = int(baseline.get(pid, cur_xp))
+            diff = max(0, cur_xp - base_xp)
+            gains.append((name_map.get(pid, "Üye"), diff))
+
+        gains.sort(key=lambda x: x[1], reverse=True)
+        if gains:
+            leader_name, leader_xp = gains[0]
+            top5_lines = [
+                f"{idx}. {n} ({x} XP)"
+                for idx, (n, x) in enumerate(gains[:5], start=1)
+            ]
+            msg = f"🏅 Aylık XP 1.'si {leader_name} ({leader_xp} XP)!\n" + "\n".join(top5_lines)
+            if send_clan_message(msg):
+                state["last_monthly_xp_key"] = month_key
+                state["monthly_baseline_xp"] = current_xp_map
+
+
 def run_once() -> None:
     if not API_KEY or not CLAN_ID:
         raise RuntimeError("WOLVESVILLE_API_KEY ve WOLVESVILLE_CLAN_ID ayarlanmis olmali.")
@@ -638,6 +677,7 @@ def run_once() -> None:
     check_new_quest_stage(state, members, initialized)
     check_scheduled_greetings(state, now)
     check_sunday_20_top_xp(state, members, now, initialized)
+    check_monthly_30_20_top_xp(state, members, now, initialized)
 
     if not initialized:
         state["initialized"] = True
@@ -648,7 +688,10 @@ def run_once() -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "--say":
+    env_announcement = os.getenv("ANNOUNCEMENT_MESSAGE", "").strip()
+    if env_announcement:
+        send_clan_message(env_announcement)
+    elif len(sys.argv) > 1 and sys.argv[1] == "--say":
         custom_msg = " ".join(sys.argv[2:]).strip()
         if custom_msg:
             send_clan_message(custom_msg)
