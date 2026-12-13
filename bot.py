@@ -28,9 +28,9 @@ MAX_ANNOUNCEMENT_LENGTH = 1000
 TZ = ZoneInfo("Europe/Istanbul")
 
 BASE_URL = "https://api.wolvesville.com"
-CLAN_CHAT_PATH = os.getenv("CLAN_CHAT_PATH", "/clans/{clan_id}/chat").strip()
+CLAN_CHAT_PATH = os.getenv("CLAN_CHAT_PATH", "/clans/{clanId}/chat").strip()
 CLAN_ANNOUNCEMENTS_PATH = os.getenv(
-    "CLAN_ANNOUNCEMENTS_PATH", "/clans/{clan_id}/announcements"
+    "CLAN_ANNOUNCEMENTS_PATH", "/clans/{clanId}/announcements"
 ).strip()
 
 GUNAYDIN_MESAJLARI = [
@@ -126,16 +126,28 @@ def api_headers() -> Dict[str, str]:
     }
 
 
-def build_clan_url(path_template: str) -> str:
-    clean_clan_id = CLAN_ID.strip().strip("/")
-    clean_path = (path_template or "").strip().replace("{clan_id}", clean_clan_id).replace("{clanId}", clean_clan_id)
-    if not clean_path.startswith("/"):
-        clean_path = "/" + clean_path
-    return f"{BASE_URL}{clean_path}"
+def build_clan_url(default_path: str, env_path: str) -> str:
+    clean_clan_id = (CLAN_ID or "").strip().strip("/")
+    raw_path = (env_path or "").strip() or default_path
+    resolved_path = (
+        raw_path.replace("{clan_id}", clean_clan_id)
+        .replace("{clanId}", clean_clan_id)
+        .strip()
+    )
+    if not resolved_path or resolved_path == "/":
+        resolved_path = (
+            default_path.replace("{clan_id}", clean_clan_id)
+            .replace("{clanId}", clean_clan_id)
+            .strip()
+        )
+    if not resolved_path.startswith("/"):
+        resolved_path = "/" + resolved_path
+    return f"{BASE_URL.rstrip('/')}{resolved_path}"
 
 
 def api_get(path: str) -> Any:
-    url = f"{BASE_URL}{path}"
+    clean_path = path if path.startswith("/") else "/" + path
+    url = f"{BASE_URL.rstrip('/')}{clean_path}"
     for attempt in range(3):
         try:
             resp = requests.get(url, headers=api_headers(), timeout=20)
@@ -163,7 +175,7 @@ def format_multiline_text(message: str, max_len: int) -> str:
     return clean_msg
 
 
-def post_clan_json(tag: str, path_template: str, message: str, max_len: int) -> bool:
+def post_clan_json(tag: str, url: str, message: str, max_len: int) -> bool:
     if not API_KEY or not CLAN_ID:
         raise RuntimeError("WOLVESVILLE_API_KEY ve WOLVESVILLE_CLAN_ID ayarlanmis olmali.")
 
@@ -171,7 +183,6 @@ def post_clan_json(tag: str, path_template: str, message: str, max_len: int) -> 
     if not clean_msg:
         return False
 
-    url = build_clan_url(path_template)
     payload = {"message": clean_msg}
     log(f"[{tag}] Uzunluk={len(clean_msg)} | URL={url}")
 
@@ -196,12 +207,14 @@ def post_clan_json(tag: str, path_template: str, message: str, max_len: int) -> 
 
 
 def send_clan_message(message: str) -> bool:
-    return post_clan_json("CLAN CHAT", CLAN_CHAT_PATH, message, MAX_CHAT_LENGTH)
+    url = build_clan_url("/clans/{clanId}/chat", CLAN_CHAT_PATH)
+    return post_clan_json("CLAN CHAT", url, message, MAX_CHAT_LENGTH)
 
 
 def send_clan_announcement(message: str) -> bool:
+    url = build_clan_url("/clans/{clanId}/announcements", CLAN_ANNOUNCEMENTS_PATH)
     return post_clan_json(
-        "CLAN ANNOUNCEMENT", CLAN_ANNOUNCEMENTS_PATH, message, MAX_ANNOUNCEMENT_LENGTH
+        "CLAN ANNOUNCEMENT", url, message, MAX_ANNOUNCEMENT_LENGTH
     )
 
 
@@ -242,7 +255,7 @@ def extract_member_xp(member: Dict[str, Any]) -> int:
 
 
 def get_clan_members() -> List[Dict[str, Any]]:
-    clean_clan_id = CLAN_ID.strip().strip("/")
+    clean_clan_id = (CLAN_ID or "").strip().strip("/")
     data = api_get(f"/clans/{clean_clan_id}/members")
     if isinstance(data, list):
         return [m for m in data if isinstance(m, dict)]
@@ -254,7 +267,7 @@ def get_clan_members() -> List[Dict[str, Any]]:
 
 
 def get_active_quest() -> Optional[Dict[str, Any]]:
-    clean_clan_id = CLAN_ID.strip().strip("/")
+    clean_clan_id = (CLAN_ID or "").strip().strip("/")
     for path in (f"/clans/{clean_clan_id}/quests/active", f"/clans/{clean_clan_id}/quest"):
         try:
             data = api_get(path)
