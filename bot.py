@@ -28,9 +28,10 @@ MAX_ANNOUNCEMENT_LENGTH = 1000
 TZ = ZoneInfo("Europe/Istanbul")
 
 BASE_URL = "https://api.wolvesville.com"
-CLAN_CHAT_ENDPOINT_ENV = os.getenv("CLAN_CHAT_ENDPOINT", "").strip()
 CLAN_CHAT_PATH = os.getenv("CLAN_CHAT_PATH", "/clans/{clan_id}/chat").strip()
-CLAN_ANNOUNCEMENTS_PATH = os.getenv("CLAN_ANNOUNCEMENTS_PATH", "/clans/{clan_id}/announcements").strip()
+CLAN_ANNOUNCEMENTS_PATH = os.getenv(
+    "CLAN_ANNOUNCEMENTS_PATH", "/clans/{clan_id}/announcements"
+).strip()
 
 GUNAYDIN_MESAJLARI = [
     "Günaydın Precious Coffee! Kahveler hazırsa yeni güne güzel oyunlarla başlayalım.",
@@ -71,6 +72,7 @@ def load_state() -> Dict[str, Any]:
         "last_started_quest_signature": None,
         "last_finished_quest_id": None,
         "stage_baseline_xp": {},
+        "target_date": None,
         "target_morning_time": None,
         "target_night_time": None,
         "last_morning_date": None,
@@ -109,8 +111,7 @@ def save_state(state: Dict[str, Any]) -> None:
     if isinstance(raw_stage_baseline, dict):
         for sig_key, player_map in raw_stage_baseline.items():
             if isinstance(sig_key, str) and sig_key.strip() and isinstance(player_map, dict):
-                parsed_map = _clean_xp_map(player_map)
-                clean_stage_baseline[sig_key.strip()] = parsed_map
+                clean_stage_baseline[sig_key.strip()] = _clean_xp_map(player_map)
     state["stage_baseline_xp"] = clean_stage_baseline
 
     with open(STATE_FILE, "w", encoding="utf-8") as f:
@@ -123,6 +124,14 @@ def api_headers() -> Dict[str, str]:
         "Accept": "application/json",
         "Content-Type": "application/json",
     }
+
+
+def build_clan_url(path_template: str) -> str:
+    clean_clan_id = CLAN_ID.strip().strip("/")
+    clean_path = (path_template or "").strip().replace("{clan_id}", clean_clan_id).replace("{clanId}", clean_clan_id)
+    if not clean_path.startswith("/"):
+        clean_path = "/" + clean_path
+    return f"{BASE_URL}{clean_path}"
 
 
 def api_get(path: str) -> Any:
@@ -154,77 +163,46 @@ def format_multiline_text(message: str, max_len: int) -> str:
     return clean_msg
 
 
-def format_chat_message(message: str) -> str:
-    return format_multiline_text(message, MAX_CHAT_LENGTH)
+def post_clan_json(tag: str, path_template: str, message: str, max_len: int) -> bool:
+    if not API_KEY or not CLAN_ID:
+        raise RuntimeError("WOLVESVILLE_API_KEY ve WOLVESVILLE_CLAN_ID ayarlanmis olmali.")
+
+    clean_msg = format_multiline_text(message, max_len)
+    if not clean_msg:
+        return False
+
+    url = build_clan_url(path_template)
+    payload = {"message": clean_msg}
+    log(f"[{tag}] Uzunluk={len(clean_msg)} | URL={url}")
+
+    for attempt in range(3):
+        try:
+            resp = requests.post(url, headers=api_headers(), json=payload, timeout=20)
+            log(f"[{tag}] HTTP {resp.status_code}")
+            if resp.status_code == 429:
+                retry_after = float(resp.headers.get("Retry-After", "2"))
+                time.sleep(min(max(retry_after, 1.0), 10.0))
+                continue
+            if 200 <= resp.status_code < 300:
+                return True
+            if attempt == 2:
+                return False
+        except Exception as exc:
+            log(f"[{tag}] Hata: {type(exc).__name__}")
+            if attempt == 2:
+                return False
+        time.sleep(1.5 * (attempt + 1))
+    return False
 
 
 def send_clan_message(message: str) -> bool:
-    clean_msg = format_chat_message(message)
-    if not clean_msg:
-        return False
-
-    log(f"[KLAN MESAJI] Uzunluk={len(clean_msg)}")
-
-    if CLAN_CHAT_ENDPOINT_ENV:
-        url = CLAN_CHAT_ENDPOINT_ENV.replace("{clan_id}", CLAN_ID)
-    else:
-        formatted_path = CLAN_CHAT_PATH.replace("{clan_id}", CLAN_ID)
-        if not formatted_path.startswith("/"):
-            formatted_path = "/" + formatted_path
-        url = f"{BASE_URL}{formatted_path}"
-
-    payload = {"message": clean_msg}
-    for attempt in range(3):
-        try:
-            resp = requests.post(url, headers=api_headers(), json=payload, timeout=20)
-            log(f"[CLAN CHAT] HTTP {resp.status_code}")
-            if resp.status_code == 429:
-                retry_after = float(resp.headers.get("Retry-After", "2"))
-                time.sleep(min(max(retry_after, 1.0), 10.0))
-                continue
-            if 200 <= resp.status_code < 300:
-                return True
-            if attempt == 2:
-                return False
-        except Exception as exc:
-            log(f"[CLAN CHAT] Hata: {type(exc).__name__}")
-            if attempt == 2:
-                return False
-        time.sleep(1.5 * (attempt + 1))
-    return False
+    return post_clan_json("CLAN CHAT", CLAN_CHAT_PATH, message, MAX_CHAT_LENGTH)
 
 
 def send_clan_announcement(message: str) -> bool:
-    clean_msg = format_multiline_text(message, MAX_ANNOUNCEMENT_LENGTH)
-    if not clean_msg:
-        return False
-
-    log(f"[KLAN DUYURU] Uzunluk={len(clean_msg)}")
-
-    formatted_path = CLAN_ANNOUNCEMENTS_PATH.replace("{clan_id}", CLAN_ID)
-    if not formatted_path.startswith("/"):
-        formatted_path = "/" + formatted_path
-    url = f"{BASE_URL}{formatted_path}"
-
-    payload = {"message": clean_msg}
-    for attempt in range(3):
-        try:
-            resp = requests.post(url, headers=api_headers(), json=payload, timeout=20)
-            log(f"[CLAN ANNOUNCEMENT] HTTP {resp.status_code}")
-            if resp.status_code == 429:
-                retry_after = float(resp.headers.get("Retry-After", "2"))
-                time.sleep(min(max(retry_after, 1.0), 10.0))
-                continue
-            if 200 <= resp.status_code < 300:
-                return True
-            if attempt == 2:
-                return False
-        except Exception as exc:
-            log(f"[CLAN ANNOUNCEMENT] Hata: {type(exc).__name__}")
-            if attempt == 2:
-                return False
-        time.sleep(1.5 * (attempt + 1))
-    return False
+    return post_clan_json(
+        "CLAN ANNOUNCEMENT", CLAN_ANNOUNCEMENTS_PATH, message, MAX_ANNOUNCEMENT_LENGTH
+    )
 
 
 def extract_member_id(member: Dict[str, Any]) -> str:
@@ -264,7 +242,8 @@ def extract_member_xp(member: Dict[str, Any]) -> int:
 
 
 def get_clan_members() -> List[Dict[str, Any]]:
-    data = api_get(f"/clans/{CLAN_ID}/members")
+    clean_clan_id = CLAN_ID.strip().strip("/")
+    data = api_get(f"/clans/{clean_clan_id}/members")
     if isinstance(data, list):
         return [m for m in data if isinstance(m, dict)]
     if isinstance(data, dict):
@@ -275,11 +254,8 @@ def get_clan_members() -> List[Dict[str, Any]]:
 
 
 def get_active_quest() -> Optional[Dict[str, Any]]:
-    candidates = [
-        f"/clans/{CLAN_ID}/quests/active",
-        f"/clans/{CLAN_ID}/quest",
-    ]
-    for path in candidates:
+    clean_clan_id = CLAN_ID.strip().strip("/")
+    for path in (f"/clans/{clean_clan_id}/quests/active", f"/clans/{clean_clan_id}/quest"):
         try:
             data = api_get(path)
             if isinstance(data, dict) and data:
@@ -341,36 +317,28 @@ def extract_total_quest_tiers(quest: Dict[str, Any]) -> Optional[int]:
 
 
 def build_quest_signature(quest: Dict[str, Any]) -> str:
-    quest_id = extract_quest_id(quest)
-    tier = extract_quest_tier(quest)
-    title = extract_quest_title(quest)
-    return f"{quest_id}:{tier}:{title}"
+    return f"{extract_quest_id(quest)}:{extract_quest_tier(quest)}:{extract_quest_title(quest)}"
 
 
 def is_quest_stage_finished(quest: Dict[str, Any]) -> bool:
     if quest.get("tierFinished") is True:
         return True
-
     for key in ("isCompleted", "completed", "finished", "isFinished"):
         if quest.get(key) is True:
             return True
-
     status_val = str(quest.get("status") or quest.get("state") or "").strip().lower()
     if status_val in {"completed", "finished", "ended", "done", "claimable", "reward"}:
         return True
-
     cur_xp = quest.get("xp")
     target_xp = quest.get("xpForReward")
     if isinstance(cur_xp, (int, float)) and isinstance(target_xp, (int, float)) and target_xp > 0:
         if cur_xp >= target_xp:
             return True
-
     progress = quest.get("progress")
     target = quest.get("target") or quest.get("goal") or quest.get("requiredPoints")
     if isinstance(progress, (int, float)) and isinstance(target, (int, float)) and target > 0:
         if progress >= target:
             return True
-
     return False
 
 
@@ -378,17 +346,14 @@ def is_entire_quest_finished(quest: Dict[str, Any]) -> bool:
     for key in ("questFinished", "allTiersFinished", "isQuestCompleted", "questCompleted", "allCompleted"):
         if quest.get(key) is True:
             return True
-
     status_val = str(quest.get("status") or quest.get("state") or "").strip().lower()
     if status_val in {"quest_completed", "all_completed", "finished_all"}:
         return True
-
     total_tiers = extract_total_quest_tiers(quest)
     tier_str = extract_quest_tier(quest)
     if total_tiers is not None and tier_str.isdigit() and is_quest_stage_finished(quest):
         if int(tier_str) >= total_tiers:
             return True
-
     return False
 
 
@@ -418,33 +383,26 @@ def extract_quest_contributors_raw(
                     break
             key_id = pid if pid else f"{name}#{idx}"
             results.append((key_id, name, pts))
-
     return results
 
 
-def snapshot_stage_baseline(state: Dict[str, Any], quest: Dict[str, Any], sig: str, members: List[Dict[str, Any]]) -> None:
+def snapshot_stage_baseline(
+    state: Dict[str, Any], quest: Dict[str, Any], sig: str, members: List[Dict[str, Any]]
+) -> None:
     stage_baselines = state.setdefault("stage_baseline_xp", {})
     if not isinstance(stage_baselines, dict):
         stage_baselines = {}
         state["stage_baseline_xp"] = stage_baselines
-
     members_by_id = {extract_member_id(m): m for m in members if extract_member_id(m)}
     raw_items = extract_quest_contributors_raw(quest, members_by_id)
-    baseline_map: Dict[str, int] = {}
-    for key_id, _, pts in raw_items:
-        baseline_map[key_id] = int(pts)
-    stage_baselines[sig] = baseline_map
+    stage_baselines[sig] = {key_id: int(pts) for key_id, _, pts in raw_items}
 
 
 def extract_stage_top5_lines(
-    state: Dict[str, Any],
-    quest: Dict[str, Any],
-    sig: str,
-    members: List[Dict[str, Any]],
+    state: Dict[str, Any], quest: Dict[str, Any], sig: str, members: List[Dict[str, Any]]
 ) -> List[str]:
     members_by_id = {extract_member_id(m): m for m in members if extract_member_id(m)}
     raw_items = extract_quest_contributors_raw(quest, members_by_id)
-
     stage_baselines = state.get("stage_baseline_xp", {})
     baseline_map = stage_baselines.get(sig, {}) if isinstance(stage_baselines, dict) else {}
     if not isinstance(baseline_map, dict):
@@ -453,8 +411,7 @@ def extract_stage_top5_lines(
     stage_gains: List[Tuple[str, int]] = []
     fallback_totals: List[Tuple[str, int]] = []
     for key_id, name, pts in raw_items:
-        base_pts = int(baseline_map.get(key_id, 0))
-        diff = max(0, int(pts) - base_pts)
+        diff = max(0, int(pts) - int(baseline_map.get(key_id, 0)))
         if diff > 0:
             stage_gains.append((name, diff))
         if int(pts) > 0:
@@ -471,7 +428,7 @@ def build_top5_lines(quest: Dict[str, Any], members: List[Dict[str, Any]]) -> Li
     contributors = [(name, pts) for _, name, pts in raw_items if pts > 0]
     contributors.sort(key=lambda x: x[1], reverse=True)
 
-    ranked: List[Tuple[str, int]] = contributors[:5]
+    ranked = contributors[:5]
     if not ranked and members:
         member_xp_list = [
             (extract_member_name(m), extract_member_xp(m))
@@ -494,12 +451,13 @@ def ensure_daily_targets(state: Dict[str, Any], now: datetime.datetime) -> None:
         state["target_date"] = today_str
         state["target_morning_time"] = f"{m_hour:02d}:{m_min:02d}"
         state["target_night_time"] = f"{n_hour:02d}:{n_min:02d}"
-        log(f"Gunluk hedef saatler belirlendi: Sabah={state['target_morning_time']}, Gece={state['target_night_time']}")
+        log(
+            f"Gunluk hedef saatler belirlendi: Sabah={state['target_morning_time']}, Gece={state['target_night_time']}"
+        )
 
 
 def check_new_members(state: Dict[str, Any], members: List[Dict[str, Any]], initialized: bool) -> None:
-    current_ids = [extract_member_id(m) for m in members]
-    current_ids = [pid for pid in current_ids if pid]
+    current_ids = [pid for pid in (extract_member_id(m) for m in members) if pid]
     known_set = set(state.get("known_members", []))
 
     if not initialized:
@@ -554,26 +512,28 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
 
     stage = extract_quest_tier(quest)
     stage_part = f" (Aşama {stage})" if stage else ""
-
-    if finished_now and prev_started and prev_started != sig and stage.isdigit() and int(stage) > 1:
-        finished_stage = str(int(stage) - 1)
-    else:
-        finished_stage = stage
+    finished_stage = (
+        str(int(stage) - 1)
+        if (finished_now and prev_started and prev_started != sig and stage.isdigit() and int(stage) > 1)
+        else stage
+    )
     finished_stage_part = f" (Aşama {finished_stage})" if finished_stage else ""
 
     if not finished_now and prev_started != sig:
         state["last_started_quest_signature"] = sig
         state["last_quest_signature"] = sig
         snapshot_stage_baseline(state, quest, sig, members)
-        msg_start = f"🚀 Yeni görev aşaması başladı!{stage_part}"
-        send_clan_message(msg_start)
+        send_clan_message(f"🚀 Yeni görev aşaması başladı!{stage_part}")
 
     if all_finished_now and prev_finished_quest != quest_id:
         state["last_finished_quest_id"] = quest_id
         state["last_completed_quest_signature"] = sig
         top5_lines = build_top5_lines(quest, members)
         if top5_lines:
-            msg_all_done = "🏆 Klan görevi bitti ve emeği geçen herkese teşekkürler! En çok XP kasan ilk 5 kişi:\n" + "\n".join(top5_lines)
+            msg_all_done = (
+                "🏆 Klan görevi bitti ve emeği geçen herkese teşekkürler! En çok XP kasan ilk 5 kişi:\n"
+                + "\n".join(top5_lines)
+            )
         else:
             msg_all_done = "🏆 Klan görevi bitti! Emeği geçen herkese teşekkürler."
         send_clan_message(msg_all_done)
@@ -586,7 +546,6 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         state["last_completed_quest_signature"] = sig
         state["last_started_quest_signature"] = sig
         state["last_quest_signature"] = sig
-
         if sig not in stage_baselines:
             snapshot_stage_baseline(state, quest, sig, members)
 
@@ -626,77 +585,65 @@ def check_scheduled_greetings(state: Dict[str, Any], now: datetime.datetime) -> 
             state["last_night_date"] = today_str
 
 
-def check_sunday_20_top_xp(state: Dict[str, Any], members: List[Dict[str, Any]], now: datetime.datetime, initialized: bool) -> None:
-    current_xp_map: Dict[str, int] = {}
-    name_map: Dict[str, str] = {}
-    for m in members:
-        pid = extract_member_id(m)
-        if pid:
-            current_xp_map[pid] = extract_member_xp(m)
-            name_map[pid] = extract_member_name(m)
+def check_sunday_20_top_xp(
+    state: Dict[str, Any], members: List[Dict[str, Any]], now: datetime.datetime, initialized: bool
+) -> None:
+    current_xp_map = {extract_member_id(m): extract_member_xp(m) for m in members if extract_member_id(m)}
+    name_map = {extract_member_id(m): extract_member_name(m) for m in members if extract_member_id(m)}
 
     baseline = state.get("weekly_baseline_xp")
     if not isinstance(baseline, dict) or not baseline:
         state["weekly_baseline_xp"] = current_xp_map
         return
-
     if not initialized:
         return
 
     week_key = now.strftime("%Y-W%W")
     if now.weekday() == 6 and now.hour >= 20 and state.get("last_weekly_xp_key") != week_key:
-        gains: List[Tuple[str, int]] = []
-        for pid, cur_xp in current_xp_map.items():
-            base_xp = int(baseline.get(pid, cur_xp))
-            diff = max(0, cur_xp - base_xp)
-            gains.append((name_map.get(pid, "Üye"), diff))
-
-        gains.sort(key=lambda x: x[1], reverse=True)
+        gains = sorted(
+            [
+                (name_map.get(pid, "Üye"), max(0, cur_xp - int(baseline.get(pid, cur_xp))))
+                for pid, cur_xp in current_xp_map.items()
+            ],
+            key=lambda x: x[1],
+            reverse=True,
+        )
         if gains:
             leader_name, leader_xp = gains[0]
-            top5_lines = [
-                f"{idx}. {n} ({x} XP)"
-                for idx, (n, x) in enumerate(gains[:5], start=1)
-            ]
+            top5_lines = [f"{idx}. {n} ({x} XP)" for idx, (n, x) in enumerate(gains[:5], start=1)]
             msg = f"🏆 Haftalık XP 1.'si {leader_name} ({leader_xp} XP)!\n" + "\n".join(top5_lines)
             if send_clan_message(msg):
                 state["last_weekly_xp_key"] = week_key
                 state["weekly_baseline_xp"] = current_xp_map
 
 
-def check_monthly_30_20_top_xp(state: Dict[str, Any], members: List[Dict[str, Any]], now: datetime.datetime, initialized: bool) -> None:
-    current_xp_map: Dict[str, int] = {}
-    name_map: Dict[str, str] = {}
-    for m in members:
-        pid = extract_member_id(m)
-        if pid:
-            current_xp_map[pid] = extract_member_xp(m)
-            name_map[pid] = extract_member_name(m)
+def check_monthly_30_20_top_xp(
+    state: Dict[str, Any], members: List[Dict[str, Any]], now: datetime.datetime, initialized: bool
+) -> None:
+    current_xp_map = {extract_member_id(m): extract_member_xp(m) for m in members if extract_member_id(m)}
+    name_map = {extract_member_id(m): extract_member_name(m) for m in members if extract_member_id(m)}
 
     baseline = state.get("monthly_baseline_xp")
     if not isinstance(baseline, dict) or not baseline:
         state["monthly_baseline_xp"] = current_xp_map
         return
-
     if not initialized:
         return
 
     is_last_day_of_month = (now + datetime.timedelta(days=1)).day == 1
     month_key = now.strftime("%Y-%m")
     if is_last_day_of_month and now.hour >= 20 and state.get("last_monthly_xp_key") != month_key:
-        gains: List[Tuple[str, int]] = []
-        for pid, cur_xp in current_xp_map.items():
-            base_xp = int(baseline.get(pid, cur_xp))
-            diff = max(0, cur_xp - base_xp)
-            gains.append((name_map.get(pid, "Üye"), diff))
-
-        gains.sort(key=lambda x: x[1], reverse=True)
+        gains = sorted(
+            [
+                (name_map.get(pid, "Üye"), max(0, cur_xp - int(baseline.get(pid, cur_xp))))
+                for pid, cur_xp in current_xp_map.items()
+            ],
+            key=lambda x: x[1],
+            reverse=True,
+        )
         if gains:
             leader_name, leader_xp = gains[0]
-            top5_lines = [
-                f"{idx}. {n} ({x} XP)"
-                for idx, (n, x) in enumerate(gains[:5], start=1)
-            ]
+            top5_lines = [f"{idx}. {n} ({x} XP)" for idx, (n, x) in enumerate(gains[:5], start=1)]
             msg = f"🏅 Aylık XP 1.'si {leader_name} ({leader_xp} XP)!\n" + "\n".join(top5_lines)
             if send_clan_message(msg):
                 state["last_monthly_xp_key"] = month_key
@@ -730,12 +677,7 @@ if __name__ == "__main__":
     env_announcement = os.getenv("ANNOUNCEMENT_MESSAGE", "").strip()
     env_say = os.getenv("SAY_MESSAGE", "").strip()
 
-    if env_announcement or env_say:
-        if env_announcement:
-            send_clan_announcement(env_announcement)
-        if env_say:
-            send_clan_message(env_say)
-    elif len(sys.argv) > 1 and sys.argv[1] == "--announce":
+    if len(sys.argv) > 1 and sys.argv[1] == "--announce":
         custom_ann = " ".join(sys.argv[2:]).strip()
         if custom_ann:
             send_clan_announcement(custom_ann)
@@ -747,5 +689,10 @@ if __name__ == "__main__":
             send_clan_message(custom_msg)
         else:
             log('Kullanim: python bot.py --say "Mesaj metni"')
+    elif env_announcement or env_say:
+        if env_announcement:
+            send_clan_announcement(env_announcement)
+        if env_say:
+            send_clan_message(env_say)
     else:
         run_once()
