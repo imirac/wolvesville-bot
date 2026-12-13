@@ -448,9 +448,9 @@ def build_top5_lines(quest: Dict[str, Any], members: List[Dict[str, Any]]) -> Li
 def ensure_daily_targets(state: Dict[str, Any], now: datetime.datetime) -> None:
     today_str = now.strftime("%Y-%m-%d")
     if state.get("target_date") != today_str:
-        m_hour = 8
+        m_hour = random.randint(8, 9)
         m_min = random.randint(0, 59)
-        n_hour = 23
+        n_hour = random.randint(22, 23)
         n_min = random.randint(0, 59)
         state["target_date"] = today_str
         state["target_morning_time"] = f"{m_hour:02d}:{m_min:02d}"
@@ -516,14 +516,12 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
     stage = extract_quest_tier(quest)
     stage_part = f" (Aşama {stage})" if stage else ""
 
-    # Eğer oyun yeni aşamaya geçtiyse (örn: 2) ama aşama bitiş durumu hâlâ True ise, biten aşama bir öncekidir (1).
     if finished_now and prev_started and prev_started != sig and stage.isdigit() and int(stage) > 1:
         finished_stage = str(int(stage) - 1)
     else:
         finished_stage = stage
     finished_stage_part = f" (Aşama {finished_stage})" if finished_stage else ""
 
-    # Yeni bir aşama aktif olarak başladıysa (bitmiş durumda değilse)
     if not finished_now and prev_started != sig:
         state["last_started_quest_signature"] = sig
         state["last_quest_signature"] = sig
@@ -531,21 +529,18 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         msg_start = f"🚀 Yeni görev aşaması başladı!{stage_part}"
         send_clan_message(msg_start)
 
-    # Tüm görev tamamen bittiyse
     if all_finished_now and prev_finished_quest != quest_id:
         state["last_finished_quest_id"] = quest_id
         state["last_completed_quest_signature"] = sig
         top5_lines = build_top5_lines(quest, members)
         if top5_lines:
-            msg_all_done = "🏆 Klan görevi bitti ve emeği geçen herkese teşekkür ederiz! En çok XP kasan ilk 5:\n" + "\n".join(top5_lines)
+            msg_all_done = "🏆 Klan görevi bitti ve emeği geçen herkese teşekkürler! En çok XP kasan ilk 5 kişi:\n" + "\n".join(top5_lines)
         else:
-            msg_all_done = "🏆 Klan görevi bitti! Emeği geçen herkese teşekkürler!"
+            msg_all_done = "🏆 Klan görevi bitti! Emeği geçen herkese teşekkürler."
         send_clan_message(msg_all_done)
         return
 
-    # Tek bir aşama bittiyse
     if finished_now and prev_completed != sig:
-        # Biten aşamanın XP farkını bulmak için önceki aşama imzasının baseline'ını kullan
         baseline_sig = prev_started if (prev_started and prev_started in stage_baselines) else sig
         stage_top5_lines = extract_stage_top5_lines(state, quest, baseline_sig, members)
 
@@ -553,7 +548,6 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         state["last_started_quest_signature"] = sig
         state["last_quest_signature"] = sig
 
-        # Bir sonraki aşama için başlangıç XP kaydını şimdiden oluştur
         if sig not in stage_baselines:
             snapshot_stage_baseline(state, quest, sig, members)
 
@@ -574,7 +568,7 @@ def check_scheduled_greetings(state: Dict[str, Any], now: datetime.datetime) -> 
 
     target_morning = state.get("target_morning_time")
     if (
-        now.hour == 8
+        now.hour in (8, 9)
         and isinstance(target_morning, str)
         and current_hhmm >= target_morning
         and state.get("last_morning_date") != today_str
@@ -584,7 +578,7 @@ def check_scheduled_greetings(state: Dict[str, Any], now: datetime.datetime) -> 
 
     target_night = state.get("target_night_time")
     if (
-        now.hour == 23
+        now.hour in (22, 23)
         and isinstance(target_night, str)
         and current_hhmm >= target_night
         and state.get("last_night_date") != today_str
@@ -621,8 +615,11 @@ def check_sunday_20_top_xp(state: Dict[str, Any], members: List[Dict[str, Any]],
         gains.sort(key=lambda x: x[1], reverse=True)
         if gains:
             leader_name, leader_xp = gains[0]
-            top10 = ", ".join(f"{n}: {x} XP" for n, x in gains[:10])
-            msg = f"Haftalık XP 1.'si {leader_name} ({leader_xp} XP)! İlk 10: {top10}"
+            top5_lines = [
+                f"{idx}. {n} ({x} XP)"
+                for idx, (n, x) in enumerate(gains[:5], start=1)
+            ]
+            msg = f"🏆 Haftalık XP 1.'si {leader_name} ({leader_xp} XP)!\n" + "\n".join(top5_lines)
             if send_clan_message(msg):
                 state["last_weekly_xp_key"] = week_key
                 state["weekly_baseline_xp"] = current_xp_map
