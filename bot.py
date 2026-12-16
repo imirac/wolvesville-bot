@@ -510,7 +510,7 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
 
     log(
         f"[QUEST] init={initialized} | sig={sig} | finished={finished_now} | all_finished={all_finished_now} "
-        f"| start_prev={prev_started} | comp_prev={prev_completed}"
+        f"| start_prev={prev_started} | comp_prev={prev_completed} | keys={list(quest.keys())}"
     )
 
     if not initialized:
@@ -532,7 +532,7 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
     )
     finished_stage_part = f" (Aşama {finished_stage})" if finished_stage else ""
 
-    if not finished_now and prev_started != sig:
+    if prev_started != sig and not all_finished_now:
         state["last_started_quest_signature"] = sig
         state["last_quest_signature"] = sig
         snapshot_stage_baseline(state, quest, sig, members)
