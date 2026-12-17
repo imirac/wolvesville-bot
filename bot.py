@@ -68,6 +68,7 @@ def load_state() -> Dict[str, Any]:
         "initialized": False,
         "known_members": [],
         "last_quest_signature": None,
+        "last_active_quest_id": None,
         "last_completed_quest_signature": None,
         "last_started_quest_signature": None,
         "last_announced_stage_signature": None,
@@ -357,11 +358,18 @@ def is_quest_stage_finished(quest: Dict[str, Any]) -> bool:
 
 
 def is_entire_quest_finished(quest: Dict[str, Any]) -> bool:
-    for key in ("questFinished", "allTiersFinished", "isQuestCompleted", "questCompleted", "allCompleted"):
+    for key in (
+        "questFinished",
+        "allTiersFinished",
+        "isQuestCompleted",
+        "questCompleted",
+        "allCompleted",
+        "completedAllTiers",
+    ):
         if quest.get(key) is True:
             return True
     status_val = str(quest.get("status") or quest.get("state") or "").strip().lower()
-    if status_val in {"quest_completed", "all_completed", "finished_all"}:
+    if status_val in {"quest_completed", "all_completed", "finished_all", "completed_all"}:
         return True
     total_tiers = extract_total_quest_tiers(quest)
     tier_str = extract_quest_tier(quest)
@@ -508,10 +516,38 @@ def check_new_members(state: Dict[str, Any], members: List[Dict[str, Any]], init
     state["known_members"] = list(dict.fromkeys(list(known_set) + current_ids))
 
 
+def _send_all_quest_finished_message(
+    state: Dict[str, Any],
+    quest: Optional[Dict[str, Any]],
+    quest_id: str,
+    sig: str,
+    members: List[Dict[str, Any]],
+) -> None:
+    state["last_finished_quest_id"] = quest_id
+    if sig:
+        state["last_completed_quest_signature"] = sig
+    top5_lines = build_top5_lines(quest, members) if quest else []
+    if top5_lines:
+        msg_all_done = (
+            "🏆 Klan görevi bitti ve emeği geçen herkese teşekkürler! En çok XP kasan ilk 5 kişi:\n"
+            + "\n".join(top5_lines)
+        )
+    else:
+        msg_all_done = "🏆 Klan görevi bitti! Emeği geçen herkese teşekkürler."
+    send_clan_message(msg_all_done)
+
+
 def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], initialized: bool) -> None:
     quest = get_active_quest()
+    prev_active_quest_id = state.get("last_active_quest_id")
+    prev_finished_quest = state.get("last_finished_quest_id")
+    prev_sig = state.get("last_quest_signature")
+
     if not quest:
         log("[QUEST] Aktif gorev verisi donmedi (None).")
+        fallback_qid = prev_active_quest_id or (prev_sig.split(":", 1)[0] if isinstance(prev_sig, str) and ":" in prev_sig else None)
+        if initialized and fallback_qid and prev_finished_quest != fallback_qid:
+            _send_all_quest_finished_message(state, None, fallback_qid, prev_sig or "", members)
         return
 
     sig = build_quest_signature(quest)
@@ -528,7 +564,6 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
     prev_completed = state.get("last_completed_quest_signature")
     prev_started = state.get("last_started_quest_signature") or state.get("last_quest_signature")
     prev_announced_stage = state.get("last_announced_stage_signature")
-    prev_finished_quest = state.get("last_finished_quest_id")
 
     stage_baselines = state.setdefault("stage_baseline_xp", {})
     if not isinstance(stage_baselines, dict):
@@ -536,12 +571,13 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         state["stage_baseline_xp"] = stage_baselines
 
     log(
-        f"[QUEST] init={initialized} | sig={sig} | finished={finished_now} | all_finished={all_finished_now} "
-        f"| xp_active={xp_active_now} | start_prev={prev_started} | ann_prev={prev_announced_stage} "
-        f"| comp_prev={prev_completed}"
+        f"[QUEST] init={initialized} | sig={sig} | qid={quest_id} | finished={finished_now} "
+        f"| all_finished={all_finished_now} | xp_active={xp_active_now} | start_prev={prev_started} "
+        f"| ann_prev={prev_announced_stage} | comp_prev={prev_completed} | fin_prev={prev_finished_quest}"
     )
 
     if not initialized:
+        state["last_active_quest_id"] = quest_id
         state["last_started_quest_signature"] = sig
         state["last_quest_signature"] = sig
         if xp_active_now and not finished_now and not all_finished_now:
@@ -553,36 +589,29 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
             state["last_finished_quest_id"] = quest_id
         return
 
+    if prev_active_quest_id and prev_active_quest_id != quest_id and prev_finished_quest != prev_active_quest_id:
+        _send_all_quest_finished_message(state, None, prev_active_quest_id, prev_sig or "", members)
+
+    state["last_active_quest_id"] = quest_id
+
     stage = extract_quest_tier(quest)
     stage_part = f" (Aşama {stage})" if stage else ""
     finished_stage = (
         str(int(stage) - 1)
-        if (finished_now and prev_started and prev_started != sig and stage.isdigit() and int(stage) > 1)
+        if (prev_started and prev_started != sig and stage.isdigit() and int(stage) > 1)
         else stage
     )
     finished_stage_part = f" (Aşama {finished_stage})" if finished_stage else ""
 
     if all_finished_now and prev_finished_quest != quest_id:
-        state["last_finished_quest_id"] = quest_id
-        state["last_completed_quest_signature"] = sig
-        top5_lines = build_top5_lines(quest, members)
-        if top5_lines:
-            msg_all_done = (
-                "🏆 Klan görevi bitti ve emeği geçen herkese teşekkürler! En çok XP kasan ilk 5 kişi:\n"
-                + "\n".join(top5_lines)
-            )
-        else:
-            msg_all_done = "🏆 Klan görevi bitti! Emeği geçen herkese teşekkürler."
-        send_clan_message(msg_all_done)
+        _send_all_quest_finished_message(state, quest, quest_id, sig, members)
         return
 
-    if finished_now and prev_completed != sig:
+    if (finished_now or (prev_started and prev_started != sig)) and prev_completed != sig:
         baseline_sig = prev_started if (prev_started and prev_started in stage_baselines) else sig
         stage_top5_lines = extract_stage_top5_lines(state, quest, baseline_sig, members)
 
         state["last_completed_quest_signature"] = sig
-        state["last_started_quest_signature"] = sig
-        state["last_quest_signature"] = sig
         if sig not in stage_baselines:
             snapshot_stage_baseline(state, quest, sig, members)
 
@@ -594,7 +623,6 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         else:
             msg_done = f"⚔️ Görev aşaması bitti!{finished_stage_part}"
         send_clan_message(msg_done)
-        return
 
     if not finished_now and not all_finished_now and xp_active_now and prev_announced_stage != sig:
         state["last_started_quest_signature"] = sig
