@@ -545,7 +545,9 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
 
     if not quest:
         log("[QUEST] Aktif gorev verisi donmedi (None).")
-        fallback_qid = prev_active_quest_id or (prev_sig.split(":", 1)[0] if isinstance(prev_sig, str) and ":" in prev_sig else None)
+        fallback_qid = prev_active_quest_id or (
+            prev_sig.split(":", 1)[0] if isinstance(prev_sig, str) and ":" in prev_sig else None
+        )
         if initialized and fallback_qid and prev_finished_quest != fallback_qid:
             _send_all_quest_finished_message(state, None, fallback_qid, prev_sig or "", members)
         return
@@ -589,25 +591,28 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
             state["last_finished_quest_id"] = quest_id
         return
 
-    if prev_active_quest_id and prev_active_quest_id != quest_id and prev_finished_quest != prev_active_quest_id:
-        _send_all_quest_finished_message(state, None, prev_active_quest_id, prev_sig or "", members)
+    # Yeni bir göreve geçildiyse önce eski görevi bitmiş say ve yeni görev state'ini sıfırla
+    if prev_active_quest_id and prev_active_quest_id != quest_id:
+        if prev_finished_quest != prev_active_quest_id:
+            _send_all_quest_finished_message(state, None, prev_active_quest_id, prev_sig or "", members)
+        state["last_completed_quest_signature"] = None
+        state["last_started_quest_signature"] = None
+        state["last_announced_stage_signature"] = None
+        prev_completed = None
+        prev_started = None
+        prev_announced_stage = None
 
     state["last_active_quest_id"] = quest_id
 
     stage = extract_quest_tier(quest)
     stage_part = f" (Aşama {stage})" if stage else ""
-    finished_stage = (
-        str(int(stage) - 1)
-        if (prev_started and prev_started != sig and stage.isdigit() and int(stage) > 1)
-        else stage
-    )
-    finished_stage_part = f" (Aşama {finished_stage})" if finished_stage else ""
 
     if all_finished_now and prev_finished_quest != quest_id:
         _send_all_quest_finished_message(state, quest, quest_id, sig, members)
         return
 
-    if (finished_now or (prev_started and prev_started != sig)) and prev_completed != sig:
+    # Sadece gerçekten bitmiş aşamalarda bitiş mesajı at
+    if finished_now and prev_completed != sig:
         baseline_sig = prev_started if (prev_started and prev_started in stage_baselines) else sig
         stage_top5_lines = extract_stage_top5_lines(state, quest, baseline_sig, members)
 
@@ -617,13 +622,15 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
 
         if stage_top5_lines:
             msg_done = (
-                f"⚔️ Görev aşaması bitti!{finished_stage_part} Bu aşamada en çok XP kasan ilk 5:\n"
+                f"⚔️ Görev aşaması bitti!{stage_part} Bu aşamada en çok XP kasan ilk 5:\n"
                 + "\n".join(stage_top5_lines)
             )
         else:
-            msg_done = f"⚔️ Görev aşaması bitti!{finished_stage_part}"
+            msg_done = f"⚔️ Görev aşaması bitti!{stage_part}"
         send_clan_message(msg_done)
+        return
 
+    # Yeni aşamada XP kasılmaya başlandığında başlangıç mesajı
     if not finished_now and not all_finished_now and xp_active_now and prev_announced_stage != sig:
         state["last_started_quest_signature"] = sig
         state["last_quest_signature"] = sig
