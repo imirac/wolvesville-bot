@@ -620,13 +620,28 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         if sig not in stage_baselines:
             snapshot_stage_baseline(state, quest, sig, members)
 
+        prev_stage = ""
+        if isinstance(prev_started, str) and ":" in prev_started:
+            parts = prev_started.split(":")
+            if len(parts) >= 2 and parts[1].isdigit():
+                prev_stage = parts[1]
+
+        done_stage = stage
+        if prev_started and prev_started != sig:
+            if prev_stage:
+                done_stage = prev_stage
+            elif stage.isdigit() and int(stage) > 1:
+                done_stage = str(int(stage) - 1)
+
+        done_stage_part = f" (Aşama {done_stage})" if done_stage else ""
+
         if stage_top5_lines:
             msg_done = (
-                f"⚔️ Görev aşaması bitti!{stage_part} Bu aşamada en çok XP kasan ilk 5:\n"
+                f"⚔️ Görev aşaması bitti!{done_stage_part} Bu aşamada en çok XP kasan ilk 5:\n"
                 + "\n".join(stage_top5_lines)
             )
         else:
-            msg_done = f"⚔️ Görev aşaması bitti!{stage_part}"
+            msg_done = f"⚔️ Görev aşaması bitti!{done_stage_part}"
         send_clan_message(msg_done)
         return
 
