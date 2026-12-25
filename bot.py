@@ -34,15 +34,17 @@ CLAN_ANNOUNCEMENTS_PATH = os.getenv(
 ).strip()
 
 GUNAYDIN_MESAJLARI = [
-    "Günaydın Precious Coffee! Kahveler hazırsa yeni güne güzel oyunlarla başlayalım.",
-    "Günaydın! Güne enerjik başladık, sohbet ve oyunlarda görüşmek üzere.",
-    "Günaydınlar! Bugün klan XP'si ve görevler için harika bir gün olsun.",
+    "Günaydın Precious Coffee! ☀ Kahveler hazırsa yeni güne güzel oyunlarla başlayalım.",
+    "Günaydın! 😊 Güne enerjik başladık, sohbet ve oyunlarda görüşmek üzere.",
+    "Günaydınlar! Bugün görevler için harika bir gün olsun. 🎯",
+    "Kahveler taze, gün başlıyor! ☕ Günaydın Precious Coffee."
 ]
 
 IYI_GECELER_MESAJLARI = [
-    "İyi geceler Precious Coffee! Günün yorgunluğunu atanlara tatlı rüyalar.",
-    "Gece yarısına yaklaşırken iyi geceler dilerim, yarın görevlerde görüşürüz.",
-    "İyi geceler! Bugünkü emeğiniz ve sohbetiniz için teşekkürler, dinlenmeye geçelim.",
+    "İyi geceler, Precious Coffee! 🌙 Günün yorgunluğunu atma zamanı, tatlı rüyalar.",
+    "Gece yarısına yaklaşırken iyi geceler dilerim, yarın görevlerde görüşürüz. 🤠",
+    "İyi geceler! Bugünkü emeğiniz ve sohbetiniz için teşekkürler, dinlenme zamanı. 😴",
+    "Geceye başlarken iyi geceler dilerim, Precious Coffee! 😊 Uyumayan baykuşlara da iyi oyunlar. 🦉"
 ]
 
 
