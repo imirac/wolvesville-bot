@@ -400,6 +400,10 @@ def is_stage_xp_farming_active(
     if any(pts > 0 for _, _, pts in contributors):
         return True
 
+    # İlk aşamada (tier == 0 -> stage == "1") satın alındığında henüz XP kasmasa bile aktif kabul et
+    if extract_quest_tier(quest) == "1" and status_val in {"active", "started", "in_progress", "open", ""}:
+        return True
+
     return False
 
 
@@ -430,6 +434,34 @@ def extract_quest_contributors_raw(
             key_id = pid if pid else f"{name}#{idx}"
             results.append((key_id, name, pts))
     return results
+
+
+def build_stage1_participants_lines(
+    quest: Dict[str, Any], members: List[Dict[str, Any]], limit: int = 8
+) -> List[str]:
+    members_by_id = {extract_member_id(m): m for m in members if extract_member_id(m)}
+    raw_items = extract_quest_contributors_raw(quest, members_by_id)
+
+    names: List[str] = []
+    for _, name, _ in raw_items:
+        if name and name != "Üye" and name not in names:
+            names.append(name)
+
+    if not names and members:
+        for m in members:
+            name = extract_member_name(m)
+            if name and name != "Üye" and name not in names:
+                names.append(name)
+
+    if not names:
+        return []
+
+    shown = names[:limit]
+    lines = [f"- {n}" for n in shown]
+    extra = len(names) - len(shown)
+    if extra > 0:
+        lines.append(f"+{extra} kişi")
+    return lines
 
 
 def snapshot_stage_baseline(
@@ -468,9 +500,11 @@ def extract_stage_top5_lines(
     return [f"{idx}. {name} ({pts} XP)" for idx, (name, pts) in enumerate(ranked[:5], start=1)]
 
 
-def build_top5_lines(quest: Dict[str, Any], members: List[Dict[str, Any]]) -> List[str]:
+def build_top5_lines(
+    quest: Dict[str, Any], members: List[Dict[str, Any]], state: Optional[Dict[str, Any]] = None
+) -> List[str]:
     members_by_id = {extract_member_id(m): m for m in members if extract_member_id(m)}
-    raw_items = extract_quest_contributors_raw(quest, members_by_id)
+    raw_items = extract_quest_contributors_raw(quest, members_by_id) if quest else []
     contributors = [(name, pts) for _, name, pts in raw_items if pts > 0]
     contributors.sort(key=lambda x: x[1], reverse=True)
 
@@ -483,6 +517,20 @@ def build_top5_lines(quest: Dict[str, Any], members: List[Dict[str, Any]]) -> Li
         ]
         member_xp_list.sort(key=lambda x: x[1], reverse=True)
         ranked = member_xp_list[:5]
+
+    if not ranked and isinstance(state, dict):
+        stage_baselines = state.get("stage_baseline_xp", {})
+        if isinstance(stage_baselines, dict) and stage_baselines:
+            last_key = list(stage_baselines.keys())[-1]
+            last_map = stage_baselines.get(last_key, {})
+            if isinstance(last_map, dict):
+                fallback = [
+                    (extract_member_name(members_by_id.get(pid, {})), int(pts))
+                    for pid, pts in last_map.items()
+                    if isinstance(pts, (int, float)) and int(pts) > 0
+                ]
+                fallback.sort(key=lambda x: x[1], reverse=True)
+                ranked = fallback[:5]
 
     return [f"{idx}. {name} ({pts} XP)" for idx, (name, pts) in enumerate(ranked, start=1)]
 
@@ -528,7 +576,7 @@ def _send_all_quest_finished_message(
     state["last_finished_quest_id"] = quest_id
     if sig:
         state["last_completed_quest_signature"] = sig
-    top5_lines = build_top5_lines(quest, members) if quest else []
+    top5_lines = build_top5_lines(quest or {}, members, state)
     if top5_lines:
         msg_all_done = (
             "🏆 Klan görevi bitti ve emeği geçen herkese teşekkürler! En çok XP kasan ilk 5 kişi:\n"
@@ -593,8 +641,10 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
             state["last_finished_quest_id"] = quest_id
         return
 
+    is_newly_purchased_quest = bool(prev_active_quest_id and prev_active_quest_id != quest_id)
+
     # Yeni bir göreve geçildiyse önce eski görevi bitmiş say ve yeni görev state'ini sıfırla
-    if prev_active_quest_id and prev_active_quest_id != quest_id:
+    if is_newly_purchased_quest:
         if prev_finished_quest != prev_active_quest_id:
             _send_all_quest_finished_message(state, None, prev_active_quest_id, prev_sig or "", members)
         state["last_completed_quest_signature"] = None
@@ -653,7 +703,19 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         state["last_quest_signature"] = sig
         state["last_announced_stage_signature"] = sig
         snapshot_stage_baseline(state, quest, sig, members)
-        send_clan_message(f"🚀 Yeni görev aşaması başladı!{stage_part}")
+
+        if stage == "1" and (is_newly_purchased_quest or prev_started is None):
+            participant_lines = build_stage1_participants_lines(quest, members, limit=8)
+            if participant_lines:
+                msg_start = (
+                    f"🚀 Yeni görev aşaması başladı!{stage_part}\nKatılanlar:\n"
+                    + "\n".join(participant_lines)
+                )
+            else:
+                msg_start = f"🚀 Yeni görev aşaması başladı!{stage_part}"
+            send_clan_message(msg_start)
+        else:
+            send_clan_message(f"🚀 Yeni görev aşaması başladı!{stage_part}")
 
 
 def check_scheduled_greetings(state: Dict[str, Any], now: datetime.datetime) -> None:
