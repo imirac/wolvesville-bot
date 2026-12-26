@@ -885,8 +885,8 @@ def check_monthly_30_20_top_xp(
         )
         if gains:
             leader_name, leader_xp = gains[0]
-            top5_lines = [f"{idx}. {n} ({x} XP)" for idx, (n, x) in enumerate(gains[:5], start=1)]
-            msg = f"🏅 Aylık XP 1.'si {leader_name} ({leader_xp} XP)!\n" + "\n".join(top5_lines)
+            top10_lines = [f"{idx}. {n} ({x} XP)" for idx, (n, x) in enumerate(gains[:10], start=1)]
+            msg = f"🏅 Aylık XP 1.'si {leader_name} ({leader_xp} XP)!\n" + "\n".join(top10_lines)
             if send_clan_message(msg):
                 state["last_monthly_xp_key"] = month_key
                 state["monthly_baseline_xp"] = current_xp_map
