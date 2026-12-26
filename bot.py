@@ -76,6 +76,7 @@ def load_state() -> Dict[str, Any]:
         "last_announced_stage_signature": None,
         "last_finished_quest_id": None,
         "stage_baseline_xp": {},
+        "quest_baseline_xp": {},
         "target_date": None,
         "target_morning_time": None,
         "target_night_time": None,
@@ -117,6 +118,14 @@ def save_state(state: Dict[str, Any]) -> None:
             if isinstance(sig_key, str) and sig_key.strip() and isinstance(player_map, dict):
                 clean_stage_baseline[sig_key.strip()] = _clean_xp_map(player_map)
     state["stage_baseline_xp"] = clean_stage_baseline
+
+    clean_quest_baseline: Dict[str, Dict[str, int]] = {}
+    raw_quest_baseline = state.get("quest_baseline_xp", {})
+    if isinstance(raw_quest_baseline, dict):
+        for qid, player_map in raw_quest_baseline.items():
+            if isinstance(qid, str) and qid.strip() and isinstance(player_map, dict):
+                clean_quest_baseline[qid.strip()] = _clean_xp_map(player_map)
+    state["quest_baseline_xp"] = clean_quest_baseline
 
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
@@ -179,6 +188,46 @@ def format_multiline_text(message: str, max_len: int) -> str:
     return clean_msg
 
 
+def split_chat_chunks(message: str, max_len: int = MAX_CHAT_LENGTH) -> List[str]:
+    raw = (message or "").replace("\\n", "\n").replace("\r\n", "\n").replace("\r", "\n")
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in raw.split("\n")]
+    lines = [line for line in lines if line]
+    if not lines:
+        return []
+
+    chunks: List[str] = []
+    current = ""
+
+    for line in lines:
+        if len(line) > max_len:
+            if current:
+                chunks.append(current)
+                current = ""
+            remaining = line
+            while len(remaining) > max_len:
+                cut = remaining.rfind(" ", 0, max_len)
+                if cut <= 0:
+                    cut = max_len
+                part = remaining[:cut].strip()
+                if part:
+                    chunks.append(part)
+                remaining = remaining[cut:].strip()
+            current = remaining
+            continue
+
+        candidate = f"{current}\n{line}" if current else line
+        if len(candidate) <= max_len:
+            current = candidate
+        else:
+            if current:
+                chunks.append(current)
+            current = line
+
+    if current:
+        chunks.append(current)
+    return chunks
+
+
 def post_clan_json(tag: str, url: str, message: str, max_len: int) -> bool:
     if not API_KEY or not CLAN_ID:
         raise RuntimeError("WOLVESVILLE_API_KEY ve WOLVESVILLE_CLAN_ID ayarlanmis olmali.")
@@ -212,7 +261,18 @@ def post_clan_json(tag: str, url: str, message: str, max_len: int) -> bool:
 
 def send_clan_message(message: str) -> bool:
     url = build_clan_url("/clans/{clanId}/chat", CLAN_CHAT_PATH)
-    return post_clan_json("CLAN CHAT", url, message, MAX_CHAT_LENGTH)
+    chunks = split_chat_chunks(message, MAX_CHAT_LENGTH)
+    if not chunks:
+        return False
+
+    all_ok = True
+    for idx, chunk in enumerate(chunks):
+        ok = post_clan_json(f"CLAN CHAT {idx + 1}/{len(chunks)}", url, chunk, MAX_CHAT_LENGTH)
+        if not ok:
+            all_ok = False
+        if idx < len(chunks) - 1:
+            time.sleep(0.8)
+    return all_ok
 
 
 def send_clan_announcement(message: str) -> bool:
@@ -400,7 +460,6 @@ def is_stage_xp_farming_active(
     if any(pts > 0 for _, _, pts in contributors):
         return True
 
-    # İlk aşamada (tier == 0 -> stage == "1") satın alındığında henüz XP kasmasa bile aktif kabul et
     if extract_quest_tier(quest) == "1" and status_val in {"active", "started", "in_progress", "open", ""}:
         return True
 
@@ -437,7 +496,7 @@ def extract_quest_contributors_raw(
 
 
 def build_stage1_participants_lines(
-    quest: Dict[str, Any], members: List[Dict[str, Any]], limit: int = 8
+    quest: Dict[str, Any], members: List[Dict[str, Any]]
 ) -> List[str]:
     members_by_id = {extract_member_id(m): m for m in members if extract_member_id(m)}
     raw_items = extract_quest_contributors_raw(quest, members_by_id)
@@ -453,15 +512,7 @@ def build_stage1_participants_lines(
             if name and name != "Üye" and name not in names:
                 names.append(name)
 
-    if not names:
-        return []
-
-    shown = names[:limit]
-    lines = [f"- {n}" for n in shown]
-    extra = len(names) - len(shown)
-    if extra > 0:
-        lines.append(f"+{extra} kişi")
-    return lines
+    return [f"- {n}" for n in names]
 
 
 def snapshot_stage_baseline(
@@ -476,7 +527,23 @@ def snapshot_stage_baseline(
     stage_baselines[sig] = {key_id: int(pts) for key_id, _, pts in raw_items}
 
 
-def extract_stage_top5_lines(
+def ensure_quest_baseline(
+    state: Dict[str, Any], quest: Dict[str, Any], quest_id: str, members: List[Dict[str, Any]]
+) -> None:
+    if not quest_id:
+        return
+    quest_baselines = state.setdefault("quest_baseline_xp", {})
+    if not isinstance(quest_baselines, dict):
+        quest_baselines = {}
+        state["quest_baseline_xp"] = quest_baselines
+    if quest_id in quest_baselines and isinstance(quest_baselines[quest_id], dict):
+        return
+    members_by_id = {extract_member_id(m): m for m in members if extract_member_id(m)}
+    raw_items = extract_quest_contributors_raw(quest, members_by_id)
+    quest_baselines[quest_id] = {key_id: int(pts) for key_id, _, pts in raw_items}
+
+
+def extract_stage_all_lines(
     state: Dict[str, Any], quest: Dict[str, Any], sig: str, members: List[Dict[str, Any]]
 ) -> List[str]:
     members_by_id = {extract_member_id(m): m for m in members if extract_member_id(m)}
@@ -497,40 +564,57 @@ def extract_stage_top5_lines(
 
     ranked = stage_gains if stage_gains else fallback_totals
     ranked.sort(key=lambda x: x[1], reverse=True)
-    return [f"{idx}. {name} ({pts} XP)" for idx, (name, pts) in enumerate(ranked[:5], start=1)]
+    return [f"{idx}. {name} ({pts} XP)" for idx, (name, pts) in enumerate(ranked, start=1)]
 
 
-def build_top5_lines(
-    quest: Dict[str, Any], members: List[Dict[str, Any]], state: Optional[Dict[str, Any]] = None
+def build_quest_all_lines(
+    quest: Dict[str, Any],
+    members: List[Dict[str, Any]],
+    state: Optional[Dict[str, Any]] = None,
+    quest_id: Optional[str] = None,
 ) -> List[str]:
     members_by_id = {extract_member_id(m): m for m in members if extract_member_id(m)}
     raw_items = extract_quest_contributors_raw(quest, members_by_id) if quest else []
-    contributors = [(name, pts) for _, name, pts in raw_items if pts > 0]
-    contributors.sort(key=lambda x: x[1], reverse=True)
 
-    ranked = contributors[:5]
-    if not ranked and members:
-        member_xp_list = [
-            (extract_member_name(m), extract_member_xp(m))
-            for m in members
-            if extract_member_xp(m) > 0
-        ]
-        member_xp_list.sort(key=lambda x: x[1], reverse=True)
-        ranked = member_xp_list[:5]
+    q_baselines = state.get("quest_baseline_xp", {}) if isinstance(state, dict) else {}
+    q_base = q_baselines.get(quest_id, {}) if (quest_id and isinstance(q_baselines, dict)) else {}
+    if not isinstance(q_base, dict):
+        q_base = {}
+
+    quest_gains: List[Tuple[str, int]] = []
+    fallback_totals: List[Tuple[str, int]] = []
+    for key_id, name, pts in raw_items:
+        pts_int = int(pts)
+        if q_base:
+            diff = max(0, pts_int - int(q_base.get(key_id, 0)))
+            if diff > 0:
+                quest_gains.append((name, diff))
+        if pts_int > 0:
+            fallback_totals.append((name, pts_int))
+
+    ranked = quest_gains if quest_gains else fallback_totals
+    ranked.sort(key=lambda x: x[1], reverse=True)
 
     if not ranked and isinstance(state, dict):
         stage_baselines = state.get("stage_baseline_xp", {})
         if isinstance(stage_baselines, dict) and stage_baselines:
-            last_key = list(stage_baselines.keys())[-1]
-            last_map = stage_baselines.get(last_key, {})
-            if isinstance(last_map, dict):
-                fallback = [
-                    (extract_member_name(members_by_id.get(pid, {})), int(pts))
-                    for pid, pts in last_map.items()
-                    if isinstance(pts, (int, float)) and int(pts) > 0
-                ]
-                fallback.sort(key=lambda x: x[1], reverse=True)
-                ranked = fallback[:5]
+            prefix = f"{quest_id}:" if quest_id else ""
+            matching_keys = [k for k in stage_baselines.keys() if not prefix or k.startswith(prefix)]
+            target_keys = matching_keys if matching_keys else list(stage_baselines.keys())
+            merged: Dict[str, int] = {}
+            for k in target_keys:
+                pmap = stage_baselines.get(k, {})
+                if isinstance(pmap, dict):
+                    for pid, pts in pmap.items():
+                        if isinstance(pts, (int, float)) and int(pts) > merged.get(pid, 0):
+                            merged[pid] = int(pts)
+            fallback = [
+                (extract_member_name(members_by_id.get(pid, {})), pts)
+                for pid, pts in merged.items()
+                if pts > 0
+            ]
+            fallback.sort(key=lambda x: x[1], reverse=True)
+            ranked = fallback
 
     return [f"{idx}. {name} ({pts} XP)" for idx, (name, pts) in enumerate(ranked, start=1)]
 
@@ -576,11 +660,11 @@ def _send_all_quest_finished_message(
     state["last_finished_quest_id"] = quest_id
     if sig:
         state["last_completed_quest_signature"] = sig
-    top5_lines = build_top5_lines(quest or {}, members, state)
-    if top5_lines:
+    lines = build_quest_all_lines(quest or {}, members, state, quest_id)
+    if lines:
         msg_all_done = (
-            "🏆 Klan görevi bitti ve emeği geçen herkese teşekkürler! En çok XP kasan ilk 5 kişi:\n"
-            + "\n".join(top5_lines)
+            "🏆 Klan görevi bitti ve emeği geçen herkese teşekkürler! Görev boyunca XP kasanlar:\n"
+            + "\n".join(lines)
         )
     else:
         msg_all_done = "🏆 Klan görevi bitti! Emeği geçen herkese teşekkürler."
@@ -635,6 +719,7 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         if xp_active_now and not finished_now and not all_finished_now:
             state["last_announced_stage_signature"] = sig
         snapshot_stage_baseline(state, quest, sig, members)
+        ensure_quest_baseline(state, quest, quest_id, members)
         if finished_now:
             state["last_completed_quest_signature"] = sig
         if all_finished_now:
@@ -643,7 +728,6 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
 
     is_newly_purchased_quest = bool(prev_active_quest_id and prev_active_quest_id != quest_id)
 
-    # Yeni bir göreve geçildiyse önce eski görevi bitmiş say ve yeni görev state'ini sıfırla
     if is_newly_purchased_quest:
         if prev_finished_quest != prev_active_quest_id:
             _send_all_quest_finished_message(state, None, prev_active_quest_id, prev_sig or "", members)
@@ -655,6 +739,7 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         prev_announced_stage = None
 
     state["last_active_quest_id"] = quest_id
+    ensure_quest_baseline(state, quest, quest_id, members)
 
     stage = extract_quest_tier(quest)
     stage_part = f" (Aşama {stage})" if stage else ""
@@ -663,10 +748,9 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         _send_all_quest_finished_message(state, quest, quest_id, sig, members)
         return
 
-    # Sadece gerçekten bitmiş aşamalarda bitiş mesajı at
     if finished_now and prev_completed != sig:
         baseline_sig = prev_started if (prev_started and prev_started in stage_baselines) else sig
-        stage_top5_lines = extract_stage_top5_lines(state, quest, baseline_sig, members)
+        stage_lines = extract_stage_all_lines(state, quest, baseline_sig, members)
 
         state["last_completed_quest_signature"] = sig
         if sig not in stage_baselines:
@@ -687,17 +771,16 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
 
         done_stage_part = f" (Aşama {done_stage})" if done_stage else ""
 
-        if stage_top5_lines:
+        if stage_lines:
             msg_done = (
-                f"⚔️ Görev aşaması bitti!{done_stage_part} Bu aşamada en çok XP kasan ilk 5:\n"
-                + "\n".join(stage_top5_lines)
+                f"⚔️ Görev aşaması bitti!{done_stage_part} Bu aşamada XP kasanlar:\n"
+                + "\n".join(stage_lines)
             )
         else:
             msg_done = f"⚔️ Görev aşaması bitti!{done_stage_part}"
         send_clan_message(msg_done)
         return
 
-    # Yeni aşamada XP kasılmaya başlandığında başlangıç mesajı
     if not finished_now and not all_finished_now and xp_active_now and prev_announced_stage != sig:
         state["last_started_quest_signature"] = sig
         state["last_quest_signature"] = sig
@@ -705,7 +788,7 @@ def check_new_quest_stage(state: Dict[str, Any], members: List[Dict[str, Any]], 
         snapshot_stage_baseline(state, quest, sig, members)
 
         if stage == "1" and (is_newly_purchased_quest or prev_started is None):
-            participant_lines = build_stage1_participants_lines(quest, members, limit=8)
+            participant_lines = build_stage1_participants_lines(quest, members)
             if participant_lines:
                 msg_start = (
                     f"🚀 Yeni görev aşaması başladı!{stage_part}\nKatılanlar:\n"
@@ -769,8 +852,8 @@ def check_sunday_20_top_xp(
         )
         if gains:
             leader_name, leader_xp = gains[0]
-            top5_lines = [f"{idx}. {n} ({x} XP)" for idx, (n, x) in enumerate(gains[:5], start=1)]
-            msg = f"🏆 Haftalık XP 1.'si {leader_name} ({leader_xp} XP)!\n" + "\n".join(top5_lines)
+            top10_lines = [f"{idx}. {n} ({x} XP)" for idx, (n, x) in enumerate(gains[:10], start=1)]
+            msg = f"🏆 Haftalık XP 1.'si {leader_name} ({leader_xp} XP)!\n" + "\n".join(top10_lines)
             if send_clan_message(msg):
                 state["last_weekly_xp_key"] = week_key
                 state["weekly_baseline_xp"] = current_xp_map
